@@ -1,0 +1,1607 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planetari 3D: del sistema solar a les galàxies</title>
+<meta name="claude:search" content="Planetari 3D interactiu fet amb three.js i textures fotogràfiques reals. Sistema solar amb els planetes a la posició real de qualsevol data (dades NASA/JPL), llunes, anells, visita guiada i pols de llum del Sol. També TRAPPIST-1, estrelles veïnes, un esquema de la Via Làctia, galàxies properes i forats negres. Toca un planeta per veure'n la fitxa, gira la càmera i canvia la velocitat del temps.">
+<style>
+:root{--bg:#03040a;--panel:rgba(14,17,28,.86);--line:#2a3045;--text:#e9ecf5;--mut:#8f98b3;--acc:#7fb0ff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,sans-serif;overflow:hidden}
+#app{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;backdrop-filter:blur(8px)}
+#info{left:12px;top:12px;width:min(310px,calc(100% - 24px));max-height:46vh;overflow:auto}
+#info h2{margin:0;font-size:18px}
+.mut{color:var(--mut);font-size:12px}
+#idata{margin:8px 0 0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
+#idata dt{color:var(--mut)}#idata dd{margin:0;text-align:right}
+#ifact{margin:10px 0 0;font-size:13px;color:#cdd3e6}
+#ctl{right:12px;top:12px;width:230px;display:flex;flex-direction:column;gap:8px}
+#ctl input[type=range]{width:100%;accent-color:var(--acc)}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+button{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;white-space:nowrap}
+button.on{border-color:var(--acc);color:var(--acc)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#bar{left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;padding:8px 10px}
+#tabs,#chips{display:flex;gap:6px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin;padding-bottom:2px}
+#tabs button{font-weight:600}
+#chips button{font-size:13px;padding:5px 10px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.label{position:absolute;left:0;top:0;transform:translate(-50%,-100%);font-size:12px;color:#dfe5f7;text-shadow:0 0 4px #000,0 0 2px #000;pointer-events:none;white-space:nowrap}
+
+.fitxa-note{font-size:11px;color:var(--mut);margin-top:10px}
+#fitxa{left:12px;top:12px;width:min(390px,calc(100% - 24px));max-height:calc(100% - 150px);overflow:auto;display:none;padding:14px 16px 16px}
+#fitxa h2{margin:0;font-size:22px;padding-right:34px}
+#fitxa .sec{margin-top:14px}
+#fitxa h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 6px;font-weight:600}
+#fitxa dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:13px}
+#fitxa dt{color:var(--mut)}#fitxa dd{margin:0;text-align:right}
+#fitxa .map{width:100%;border-radius:10px;display:block;margin-top:10px;border:1px solid var(--line)}
+#fitxa .close{position:absolute;right:10px;top:10px;width:30px;height:30px;padding:0;border-radius:50%;font-size:16px;line-height:1}
+#fitxa ul{margin:0;padding-left:18px;font-size:13px;color:#cdd3e6}
+#fitxa li{margin-bottom:5px}
+#fitxa p{margin:0;font-size:13px;color:#cdd3e6}
+.cmp{display:grid;grid-template-columns:62px 1fr;gap:3px 8px;font-size:12px;align-items:center;color:var(--mut)}
+.cmp .bar{height:7px;border-radius:4px;background:#2f3a5a;min-width:3px}
+.cmp .on{color:var(--text);font-weight:600}.cmp .on+.bw .bar{background:var(--acc)}
+.cmp .bw{display:flex;align-items:center}
+.wt{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
+.wt input{width:78px;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit}
+.wt b{color:var(--acc);font-size:15px}
+.lbl-dim{color:#7f8aa8;font-size:11px}
+#load{position:absolute;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--mut);z-index:9}
+#dsel{flex:1;min-width:0;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:4px 6px;font:inherit;color-scheme:dark}
+#lbox{display:none;font-size:12px}
+#lt{font-size:13px;color:var(--acc);font-weight:600}
+#lrows{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:2px 10px;margin-top:6px}
+#lrows .n{color:var(--mut)}#lrows .v{text-align:right}
+#tour{left:50%;transform:translateX(-50%);bottom:114px;width:min(560px,calc(100% - 24px));display:none}
+#tour h2{margin:0;font-size:17px}
+#tour p{margin:6px 0 10px;font-size:13px;color:#cdd3e6}
+#tprog{height:3px;background:#2f3a5a;border-radius:2px;margin-top:10px;overflow:hidden}
+#tbar{height:100%;width:0;background:var(--acc)}
+#cmpP,#qzP{left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100% - 24px));max-height:calc(100% - 150px);overflow:auto;padding:14px 16px 16px;z-index:5;display:none}
+#cmpP h2,#qzP h2{margin:0;font-size:19px}
+.mclose{position:absolute;right:10px;top:10px;width:30px;height:30px;padding:0;border-radius:50%;font-size:16px;line-height:1}
+#cmpP select{background:#10131f;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit;flex:1;min-width:0}
+.cmpg{display:grid;grid-template-columns:92px 1fr 1fr;gap:6px 10px;font-size:13px;margin-top:10px}
+.cmpg .l{color:var(--mut)}.cmpg div{overflow-wrap:anywhere}
+.cdisc{display:flex;align-items:flex-end;justify-content:space-around;height:130px;margin-top:12px}
+.disc{border-radius:50%;flex:none}
+.qopt{display:block;width:100%;text-align:left;margin:6px 0;white-space:normal;border-radius:10px}
+.qopt.ok{border-color:#58c27d;color:#58c27d}.qopt.no{border-color:#e0675f;color:#e0675f}
+#chips button.seen::after{content:' ✓';color:#58c27d}
+#lkbox input{width:100%;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:4px 6px;font:inherit;font-size:11px}
+@media (max-width:700px){
+  #ctl{max-height:44vh;overflow:auto}
+  body.touring #ctl{display:none}
+  #lrows{grid-template-columns:auto 1fr auto 1fr}
+  #info{max-height:30vh}
+  #fitxa{max-height:56vh}
+  #ctl{right:12px;left:12px;top:auto;bottom:118px;width:auto}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="labels"></div>
+<div id="load">Generant el sistema solar…</div>
+
+<div class="panel" id="info">
+  <h2 id="iname"></h2><div class="mut" id="itag"></div>
+  <dl id="idata"></dl>
+  <p id="ifact"></p>
+</div>
+
+<div class="panel" id="fitxa" aria-live="polite"></div>
+
+<div class="panel" id="ctl">
+  <div id="timeBox"><div class="mut">Velocitat del temps: <b id="spd" style="color:var(--text)"></b></div>
+  <input type="range" id="speed" min="0" max="100" value="42" aria-label="Velocitat del temps"></div>
+  <div class="row">
+    <button id="pause">Pausa</button>
+    <button id="orb" class="on">Òrbites</button>
+    <button id="lab" class="on">Noms</button>
+    <button id="lnk">Enllaç</button>
+  </div>
+  <div id="lkbox" style="display:none"><input id="lkin" readonly aria-label="Enllaç directe a aquesta vista"></div>
+  <div id="dateBox"><div class="mut">Data (posicions reals dels planetes)</div>
+    <div class="row"><input type="date" id="dsel" min="1800-01-01" max="2050-12-31" aria-label="Data simulada"><button id="today">Avui</button></div></div>
+  <div class="row" id="sbtns"><button id="tourbtn">Visita guiada</button><button id="lightbtn">Llum del Sol</button><button id="cmpbtn">Compara</button><button id="qzbtn">Quiz</button></div>
+  <div class="mut" id="prog"></div>
+  <div class="mut" id="clock"></div>
+  <div id="lbox"><div id="lt"></div><div id="lrows"></div><div class="mut" style="font-size:11px;margin-top:4px">Temps de llum fins a la distància mitjana de cada planeta.</div></div>
+  <div class="mut" style="font-size:11px">Textures: Planet Pixel Emporium (via threex.planets, MIT) i NASA Blue Marble i llums de nit (via exemples de three.js). Posicions: elements keplerians de NASA/JPL (1800–2050).</div>
+</div>
+
+<div class="panel" id="cmpP" role="dialog" aria-label="Comparador"></div>
+<div class="panel" id="qzP" role="dialog" aria-label="Quiz"></div>
+
+<div class="panel" id="tour" role="region" aria-label="Visita guiada">
+  <div class="mut" id="tstep"></div>
+  <h2 id="ttitle"></h2><p id="ttext"></p>
+  <div class="row"><button id="tprev">‹ Enrere</button><button id="tnext">Següent ›</button><button id="tauto" class="on">Auto</button><button id="tfx">Fitxa</button><button id="tstop">Surt</button></div>
+  <div id="tprog"><div id="tbar"></div></div>
+</div>
+
+<div class="panel" id="bar"><div id="tabs"></div><div id="chips"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+var TAU=Math.PI*2;
+
+/* ---------- Soroll procedural per a les textures ---------- */
+function h3(x,y,z){var h=Math.imul(x,374761393)^Math.imul(y,668265263)^Math.imul(z,1274126177);h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return (h>>>0)/4294967295}
+function sm(t){return t*t*(3-2*t)}
+function L(a,b,t){return a+(b-a)*t}
+function vn(x,y,z){
+  var xi=Math.floor(x),yi=Math.floor(y),zi=Math.floor(z),xf=sm(x-xi),yf=sm(y-yi),zf=sm(z-zi);
+  return L(
+    L(L(h3(xi,yi,zi),h3(xi+1,yi,zi),xf),L(h3(xi,yi+1,zi),h3(xi+1,yi+1,zi),xf),yf),
+    L(L(h3(xi,yi,zi+1),h3(xi+1,yi,zi+1),xf),L(h3(xi,yi+1,zi+1),h3(xi+1,yi+1,zi+1),xf),yf),zf);
+}
+function fbm(x,y,z,o){var s=0,a=0.5,f=1,n=0;for(var i=0;i<o;i++){s+=a*vn(x*f,y*f,z*f);n+=a;a*=0.5;f*=2.03}return s/n}
+function mix(a,b,t){t=Math.max(0,Math.min(1,t));return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]}
+function pal(s,t){t=Math.max(0,Math.min(0.9999,t))*(s.length-1);var i=Math.floor(t);return mix(s[i],s[i+1],t-i)}
+function paint(w,h,fn){
+  var c=document.createElement('canvas');c.width=w;c.height=h;
+  var g=c.getContext('2d'),im=g.createImageData(w,h),d=im.data;
+  for(var j=0;j<h;j++){
+    var lat=(0.5-(j+0.5)/h)*Math.PI,cl=Math.cos(lat),sl=Math.sin(lat);
+    for(var i=0;i<w;i++){
+      var lon=(i+0.5)/w*TAU,k=(j*w+i)*4,
+          o=fn(cl*Math.cos(lon),sl,cl*Math.sin(lon),lat,lon);
+      d[k]=o[0];d[k+1]=o[1];d[k+2]=o[2];d[k+3]=o.length>3?o[3]:255;
+    }
+  }
+  g.putImageData(im,0,0);
+  var t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;
+}
+var TEX={
+  rocky:function(c1,c2,f,craters,w){return paint(w||384,(w||384)/2,function(x,y,z){
+    var col=mix(c1,c2,(fbm(x*f,y*f,z*f,5)-0.25)*2);
+    if(craters&&vn(x*10,y*10,z*10)>0.74)col=mix(col,[35,35,38],0.35);
+    return col})},
+  earth:function(){return paint(512,256,function(x,y,z){
+    var n=fbm(x*2.2+3,y*2.2,z*2.2,5),col;
+    if(n>0.54){col=mix([58,118,52],[150,125,85],(fbm(x*5,y*5,z*5,3)-0.4)*2.5)}
+    else{col=mix([6,28,88],[22,86,155],n/0.54)}
+    if(Math.abs(y)>0.9)col=mix(col,[242,246,250],(Math.abs(y)-0.9)*14);
+    return col})},
+  clouds:function(){return paint(512,256,function(x,y,z){
+    var n=fbm(x*3+9,y*4,z*3,5);
+    return [255,255,255,Math.max(0,Math.min(1,(n-0.5)*4))*210]})},
+  gas:function(stops,freq,turb,spot){return paint(512,256,function(x,y,z,lat,lon){
+    var t=y*freq+turb*(fbm(x*3,y*6,z*3,4)-0.5);
+    var col=pal(stops,0.5+0.5*Math.sin(t*Math.PI));
+    col=mix(col,[255,255,255],(fbm(x*14,y*30,z*14,2)-0.5)*0.3);
+    if(spot){
+      var dl=Math.atan2(Math.sin(lon-spot.lon),Math.cos(lon-spot.lon)),dy=lat-spot.lat,
+          e=(dl*dl)/(0.2*0.2)+(dy*dy)/(0.1*0.1);
+      if(e<1)col=mix(col,[196,84,52],(1-e)*0.95);
+    }
+    return col})},
+  venus:function(){return paint(384,192,function(x,y,z){
+    var n=fbm(x*2+y*1.5,y*3,z*2,5);
+    return mix([196,160,96],[236,208,150],n*1.4-0.2)})},
+  sun:function(){return paint(512,256,function(x,y,z){
+    var n=fbm(x*3,y*3,z*3,5);
+    return mix([226,92,10],[255,226,120],(n-0.3)*2.2)})}
+};
+
+TEX.mstar=function(){return paint(384,192,function(x,y,z){
+  var n=fbm(x*3,y*3,z*3,5);return mix([150,38,8],[240,120,44],(n-0.3)*2.2)})};
+
+/* =====================================================================
+   Estructura general: cada "escala" és una escena (grup) amb els seus elements
+   ===================================================================== */
+var renderer,scene,camera,host,labelsEl,GLOW;
+var scenes=[],cur=null,sel=0;
+var daysPerSec=8,paused=false,showLabels=true;
+var touring=false,tIdx=0,tTimer=0,tAuto=true,TDUR=13;
+var camTarget=new THREE.Vector3(),theta=0.8,phi=1.0,dist=95,minDist=3;
+var trans={t:1,from:new THREE.Vector3(),fd:95,gd:95};
+var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+var TL=new THREE.TextureLoader();
+var HIDDEN=new THREE.MeshBasicMaterial({visible:false});
+
+function loadTex(url,ok,fail){
+  TL.load(url,function(t){t.anisotropy=renderer.capabilities.getMaxAnisotropy();ok(t)},undefined,function(){if(fail)fail()});
+}
+function mkLabel(txt,cls){var d=document.createElement('div');d.className='label'+(cls?' '+cls:'');d.textContent=txt;d.style.display='none';labelsEl.appendChild(d);return d}
+function circle(R,color,op,seg){
+  var n=seg||192,pts=[];for(var i=0;i<n;i++){var a=i/n*TAU;pts.push(new THREE.Vector3(R*Math.cos(a),0,-R*Math.sin(a)))}
+  return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({color:color,transparent:true,opacity:op}));
+}
+function glowTexture(){
+  var c=document.createElement('canvas');c.width=c.height=256;var g=c.getContext('2d');
+  var gr=g.createRadialGradient(128,128,0,128,128,128);
+  gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.18,'rgba(255,255,255,0.7)');
+  gr.addColorStop(0.5,'rgba(255,255,255,0.15)');gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr;g.fillRect(0,0,256,256);return new THREE.CanvasTexture(c);
+}
+function glowSprite(col,size){
+  var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW,color:col,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
+  sp.scale.set(size,size,1);return sp;
+}
+function makeScene(id,tab){
+  var S={id:id,tab:tab,group:new THREE.Group(),items:[],pickables:[],extra:[],timed:false,T:0,speedV:42,
+    maxDist:320,view:{dist:95,phi:1.0,theta:0.8},built:false,toggle:null,
+    center:new THREE.Vector3(),clockFn:null};
+  S.group.visible=false;scene.add(S.group);scenes.push(S);return S;
+}
+function addItem(S,it){
+  it.idx=S.items.length;S.items.push(it);
+  if(it.obj&&it.label!==false)it.el=mkLabel(it.name);
+  if(it.pick){it.pick.userData.i=it.idx;S.pickables.push(it.pick)}
+  return it;
+}
+function addExtraLabel(S,txt,pos,cls){S.extra.push({el:mkLabel(txt,cls||'lbl-dim'),obj:{p:pos}})}
+// RA (h,m), Dec (signe,graus,minuts) i distància → posició 3D (Y amunt = nord celeste)
+function eq2v(raH,raM,sg,dD,dM,d){
+  var a=(raH+raM/60)*15*Math.PI/180,de=sg*(dD+dM/60)*Math.PI/180;
+  var x=d*Math.cos(de)*Math.cos(a),y=d*Math.cos(de)*Math.sin(a),z=d*Math.sin(de);
+  return new THREE.Vector3(x,z,-y);
+}
+function fmtRA(h,m){return h+' h '+(m<10?'0':'')+m+' min'}
+function fmtDec(sg,d,m){return (sg<0?'−':'+')+d+'° '+(m<10?'0':'')+m+'′'}
+function fnum(x,dec){return x.toFixed(dec).replace('.',',')}
+
+/* =====================================================================
+   1) SISTEMA SOLAR
+   ===================================================================== */
+/* ---------- Efemèrides: elements keplerians de NASA/JPL (taula 1, vàlids 1800–2050) ---------- */
+// [a, ȧ, e, ė, I, İ, L, L̇, ϖ, ϖ̇, Ω, Ω̇] (UA, graus; velocitats per segle)
+var EL={
+ mercury:[0.38709927,0.00000037,0.20563593,0.00001906,7.00497902,-0.00594749,252.25032350,149472.67411175,77.45779628,0.16047689,48.33076593,-0.12534081],
+ venus:[0.72333566,0.00000390,0.00677672,-0.00004107,3.39467605,-0.00078890,181.97909950,58517.81538729,131.60246718,0.00268329,76.67984255,-0.27769418],
+ earth:[1.00000261,0.00000562,0.01671123,-0.00004392,-0.00001531,-0.01294668,100.46457166,35999.37244981,102.93768193,0.32327364,0,0],
+ mars:[1.52371034,0.00001847,0.09339410,0.00007882,1.84969142,-0.00813131,-4.55343205,19140.30268499,-23.94362959,0.44441088,49.55953891,-0.29257343],
+ jupiter:[5.20288700,-0.00011607,0.04838624,-0.00013253,1.30439695,-0.00183714,34.39644051,3034.74612775,14.72847983,0.21252668,100.47390909,0.20469106],
+ saturn:[9.53667594,-0.00125060,0.05386179,-0.00050991,2.48599187,0.00193609,49.95424423,1222.49362201,92.59887831,-0.41897216,113.66242448,-0.28867794],
+ uranus:[19.18916464,-0.00196176,0.04725744,-0.00004397,0.77263783,-0.00242939,313.23810451,428.48202785,170.95427630,0.40805281,74.01692503,0.04240589],
+ neptune:[30.06992276,0.00026291,0.00859048,0.00005105,1.77004347,0.00035372,-55.12002969,218.45945325,44.96476227,-0.32241464,131.78422574,-0.00508664]
+};
+var EK={'Mercuri':'mercury','Venus':'venus','Terra':'earth','Mart':'mars','Júpiter':'jupiter','Saturn':'saturn','Urà':'uranus','Neptú':'neptune'};
+// Posició heliocèntrica eclíptica (UA) per a un dia julià
+function helio(el,jd){
+  var T=(jd-2451545.0)/36525,D=Math.PI/180;
+  var a=el[0]+el[1]*T,e=el[2]+el[3]*T,I=(el[4]+el[5]*T)*D,Lm=el[6]+el[7]*T,wb=el[8]+el[9]*T,O=(el[10]+el[11]*T)*D;
+  var w=wb*D-O,M=(((Lm-wb)%360)+540)%360-180;M*=D;
+  var E=M+e*Math.sin(M);
+  for(var i=0;i<12;i++){var dE=(M-(E-e*Math.sin(E)))/(1-e*Math.cos(E));E+=dE;if(Math.abs(dE)<1e-9)break}
+  var xp=a*(Math.cos(E)-e),yp=a*Math.sqrt(1-e*e)*Math.sin(E);
+  var cw=Math.cos(w),sw=Math.sin(w),cO=Math.cos(O),sO=Math.sin(O),cI=Math.cos(I),sI=Math.sin(I);
+  return {x:(cw*cO-sw*sO*cI)*xp+(-sw*cO-cw*sO*cI)*yp,
+          y:(cw*sO+sw*cO*cI)*xp+(-sw*sO+cw*cO*cI)*yp,
+          z:(sw*sI)*xp+(cw*sI)*yp};
+}
+var C_LIGHT=499.00478;            // segons que la llum triga a fer 1 UA
+var JD2050=2469807.5;             // 31-12-2050
+var MESOS=['gener','febrer','març','abril','maig','juny','juliol','agost','setembre','octubre','novembre','desembre'];
+function nowJD(){var d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate(),d.getHours(),d.getMinutes())/86400000+2440587.5}  // hora local tractada com a UTC, perquè la data mostrada sigui la d'avui
+function jdDate(jd){return new Date((jd-2440587.5)*86400000)}
+function isoDate(jd){return jdDate(jd).toISOString().slice(0,10)}
+function fmtDate(jd){var d=jdDate(jd),m=MESOS[d.getUTCMonth()];return d.getUTCDate()+(/^[aeiou]/.test(m)?' d\'':' de ')+m+' de '+d.getUTCFullYear()}
+function fmtLight(s){
+  s=Math.round(s);
+  if(s<60)return s+' s';
+  if(s<3600)return Math.floor(s/60)+' min '+(s%60)+' s';
+  var h=Math.floor(s/3600),m=Math.round((s%3600)/60);if(m===60){h++;m=0}
+  return h+' h '+m+' min';
+}
+
+function Rorb(au){return 10+7.5*Math.sqrt(au)}
+var SUN={name:'Sol',tag:'Estrella (tipus G)',r:5,
+  data:[['Diàmetre','1.392.700 km'],['Temperatura superficial','uns 5.500 °C'],['Massa','99,86 % del sistema solar']],
+  fact:'Cap planeta no té ni de lluny la seva mida: hi cabrien més d\'un milió de Terres.',col:'#ffcc55'};
+var P=[
+ {name:'Mercuri',img:'textures/mercury.jpg',tag:'Planeta rocós',r:0.42,au:0.387,per:88,rot:0.05,tilt:0.03,diam:'4.879 km',dist:'0,39 UA · 58 M km',year:'88 dies',moons:'0',
+  tex:function(){return TEX.rocky([120,114,108],[180,172,162],3,true)},col:'#b5aca0',
+  fact:'És el planeta més petit i el més proper al Sol. Un dia solar hi dura uns 176 dies terrestres.',ms:[]},
+ {name:'Venus',img:'textures/venus.jpg',tag:'Planeta rocós',r:0.6,au:0.723,per:225,rot:-0.04,tilt:177,diam:'12.104 km',dist:'0,72 UA · 108 M km',year:'225 dies',moons:'0',
+  tex:TEX.venus,col:'#e3c38b',
+  fact:'Gira en sentit contrari a la majoria de planetes i és el més calent: uns 465 °C a la superfície.',ms:[]},
+ {name:'Terra',img:'textures/earth.jpg',tag:'Planeta rocós',r:0.62,au:1,per:365.25,rot:0.6,tilt:23.4,diam:'12.742 km',dist:'1 UA · 150 M km',year:'365,25 dies',moons:'1',
+  tex:TEX.earth,clouds:true,col:'#4f8fe0',
+  fact:'L\'únic món on coneixem vida. Prop del 71 % de la superfície és aigua.',
+  ms:[{n:'Lluna',img:'textures/moon.jpg',r:0.17,a:1.7,pd:27.3,c1:[110,108,104],c2:[190,188,182],cr:true}]},
+ {name:'Mart',img:'textures/mars.jpg',tag:'Planeta rocós',r:0.48,au:1.524,per:687,rot:0.55,tilt:25.2,diam:'6.779 km',dist:'1,52 UA · 228 M km',year:'687 dies',moons:'2',
+  tex:function(){return TEX.rocky([140,62,34],[206,120,70],3.5,true)},col:'#d2693f',
+  fact:'Hi ha l\'Olympus Mons, el volcà més alt conegut del sistema solar: uns 22 km d\'alçada.',
+  ms:[{n:'Fobos',r:0.07,a:0.95,pd:0.32,c1:[90,84,78],c2:[140,130,120]},{n:'Deimos',r:0.05,a:1.35,pd:1.26,c1:[110,100,90],c2:[160,150,138]}]},
+ {name:'Júpiter',img:'textures/jupiter.jpg',tag:'Gegant gasós',r:1.6,au:5.204,per:4333,rot:1.0,tilt:3.1,diam:'139.820 km',dist:'5,20 UA · 778 M km',year:'11,9 anys',moons:'més de 90',
+  tex:function(){return TEX.gas([[150,110,80],[226,200,160],[176,120,80],[240,224,190],[160,100,70]],6,0.9,{lon:3.9,lat:-0.38})},col:'#d9b48a',
+  fact:'La Gran Taca Vermella és una tempesta més gran que la Terra, observada des de fa segles.',
+  ms:[{n:'Io',r:0.15,a:2.5,pd:1.77,c1:[190,170,70],c2:[235,215,120]},
+      {n:'Europa',r:0.14,a:3.1,pd:3.55,c1:[190,170,140],c2:[235,225,205]},
+      {n:'Ganimedes',r:0.21,a:3.9,pd:7.15,c1:[100,92,84],c2:[170,160,148],cr:true},
+      {n:'Cal·listo',r:0.19,a:4.8,pd:16.7,c1:[60,56,52],c2:[120,112,102],cr:true}]},
+ {name:'Saturn',img:'textures/saturn.jpg',tag:'Gegant gasós',r:1.45,au:9.583,per:10759,rot:0.95,tilt:26.7,diam:'116.460 km',dist:'9,58 UA · 1.434 M km',year:'29,5 anys',moons:'més de 200',
+  tex:function(){return TEX.gas([[190,160,110],[232,214,160],[204,176,120],[240,226,178]],4,0.5)},ring:true,col:'#e8d3a0',
+  fact:'La seva densitat és menor que la de l\'aigua. Els anells són sobretot gel d\'aigua i són molt prims.',
+  ms:[{n:'Tità',r:0.22,a:4.7,pd:15.9,c1:[170,120,50],c2:[225,170,80]}]},
+ {name:'Urà',img:'textures/uranus.jpg',tag:'Gegant gelat',r:1.0,au:19.19,per:30687,rot:-0.7,tilt:97.8,diam:'50.724 km',dist:'19,2 UA · 2.871 M km',year:'84 anys',moons:'uns 28',
+  tex:function(){return TEX.gas([[150,214,220],[170,226,230],[150,210,218]],3,0.25)},col:'#9fdde3',
+  fact:'Gira "estirat": el seu eix està inclinat gairebé 98°, així que orbita pràcticament de costat.',ms:[]},
+ {name:'Neptú',img:'textures/neptune.jpg',tag:'Gegant gelat',r:0.98,au:30.07,per:60190,rot:0.8,tilt:28.3,diam:'49.244 km',dist:'30,05 UA · 4.495 M km',year:'165 anys',moons:'uns 16',
+  tex:function(){return TEX.gas([[24,52,150],[54,96,206],[30,66,170],[70,112,220]],4,0.6)},col:'#4a6fe0',
+  fact:'Té els vents més ràpids del sistema solar, de més de 2.000 km/h.',
+  ms:[{n:'Tritó',r:0.17,a:2.3,pd:-5.9,c1:[190,170,170],c2:[235,215,215]}]}
+];
+
+
+/* ---------- Fitxes: dades de les fitxes planetàries de la NASA (valors arrodonits) ---------- */
+function E(m,e){return m+' × 10<sup>'+e+'</sup> kg'}
+var FX={
+ 'Sol':{kind:'Estrella',dk:1392700,g:27.9,
+  phys:[['Diàmetre','1.392.700 km (109 × Terra)'],['Massa',E('1,989',30)+' (333.000 × Terra)'],['Gravetat superficial','274 m/s² (28 g)'],['Densitat mitjana','1,41 g/cm³'],['Velocitat d\'escapament','617,5 km/s']],
+  orb:[['Distància a la Terra','1 UA · 150 M km'],['La llum triga a arribar-nos','uns 8 min 20 s'],['Rotació','uns 25 dies a l\'equador, uns 35 als pols'],['Volta a la galàxia','uns 230 milions d\'anys']],
+  atm:[['Temperatura superficial','uns 5.500 °C'],['Temperatura del nucli','uns 15 milions de °C'],['Composició','hidrogen ≈ 73 %, heli ≈ 25 %']],
+  sat:[['Planetes','8']],
+  missions:'Parker Solar Probe, SOHO, Solar Orbiter.',
+  facts:['Cada segon converteix uns 4 milions de tones de matèria en energia.','Té uns 4.600 milions d\'anys i encara en té uns altres 5.000 milions per davant.','Concentra el 99,86 % de la massa de tot el sistema solar.']},
+ 'Mercuri':{kind:'Planeta rocós',dk:4879,g:0.38,
+  phys:[['Diàmetre mitjà','4.879 km (0,38 × Terra)'],['Massa',E('3,30',23)+' (0,055 × Terra)'],['Gravetat superficial','3,7 m/s² (0,38 g)'],['Densitat mitjana','5,43 g/cm³'],['Velocitat d\'escapament','4,3 km/s']],
+  orb:[['Distància al Sol','0,39 UA · de 46 a 70 M km'],['Any (una volta)','88 dies'],['Velocitat orbital','47,4 km/s'],['Rotació','58,6 dies'],['Dia solar','176 dies'],['Inclinació de l\'eix','0,03°']],
+  atm:[['Temperatura','de −173 °C a 427 °C'],['Atmosfera','exosfera molt tènua: oxigen, sodi, hidrogen, heli, potassi']],
+  sat:[['Llunes','cap'],['Anells','no']],
+  missions:'Mariner 10, MESSENGER i BepiColombo (ESA/JAXA).',
+  facts:['Té la major diferència de temperatura entre el dia i la nit de tots els planetes.','La superfície és plena de cràters; la conca Caloris fa uns 1.550 km d\'ample.','Als cràters dels pols, que no veuen mai el Sol, hi ha gel d\'aigua.']},
+ 'Venus':{kind:'Planeta rocós',dk:12104,g:0.91,
+  phys:[['Diàmetre mitjà','12.104 km (0,95 × Terra)'],['Massa',E('4,87',24)+' (0,815 × Terra)'],['Gravetat superficial','8,9 m/s² (0,91 g)'],['Densitat mitjana','5,24 g/cm³'],['Velocitat d\'escapament','10,4 km/s']],
+  orb:[['Distància al Sol','0,72 UA · uns 108 M km'],['Any (una volta)','224,7 dies'],['Velocitat orbital','35,0 km/s'],['Rotació','243 dies (retrògrada)'],['Dia solar','117 dies'],['Inclinació de l\'eix','177,4°']],
+  atm:[['Temperatura mitjana','464 °C'],['Atmosfera','diòxid de carboni ≈ 96,5 %, nitrogen ≈ 3,5 %'],['Pressió superficial','uns 92 cops la de la Terra']],
+  sat:[['Llunes','cap'],['Anells','no']],
+  missions:'Venera (URSS), Magellan, Akatsuki (JAXA).',
+  facts:['Un dia (243 dies terrestres) dura més que un any (225).','És més calent que Mercuri tot i ser més lluny del Sol, per l\'efecte hivernacle.','Gira al revés que la major part de planetes: el Sol hi surt per l\'oest.']},
+ 'Terra':{kind:'Planeta rocós',dk:12742,g:1,
+  phys:[['Diàmetre mitjà','12.742 km'],['Massa',E('5,97',24)],['Gravetat superficial','9,8 m/s² (1 g)'],['Densitat mitjana','5,51 g/cm³'],['Velocitat d\'escapament','11,2 km/s']],
+  orb:[['Distància al Sol','1 UA · de 147 a 152 M km'],['Any (una volta)','365,25 dies'],['Velocitat orbital','29,8 km/s'],['Rotació','23 h 56 min'],['Dia solar','24 h'],['Inclinació de l\'eix','23,4°']],
+  atm:[['Temperatura mitjana','15 °C'],['Atmosfera','nitrogen ≈ 78 %, oxigen ≈ 21 %, argó ≈ 0,9 %'],['Pressió superficial','1 bar']],
+  sat:[['Llunes','1: la Lluna (3.475 km de diàmetre)'],['Anells','no']],
+  missions:'Estació Espacial Internacional i milers de satèl·lits d\'observació.',
+  facts:['L\'únic món on s\'ha confirmat l\'existència de vida.','Prop del 71 % de la superfície és coberta d\'aigua.','El seu camp magnètic ens protegeix del vent solar.']},
+ 'Mart':{kind:'Planeta rocós',dk:6779,g:0.38,
+  phys:[['Diàmetre mitjà','6.779 km (0,53 × Terra)'],['Massa',E('6,42',23)+' (0,107 × Terra)'],['Gravetat superficial','3,7 m/s² (0,38 g)'],['Densitat mitjana','3,93 g/cm³'],['Velocitat d\'escapament','5,0 km/s']],
+  orb:[['Distància al Sol','1,52 UA · de 207 a 249 M km'],['Any (una volta)','687 dies (1,88 anys terrestres)'],['Velocitat orbital','24,1 km/s'],['Rotació','24 h 37 min'],['Dia solar (sol)','24 h 40 min'],['Inclinació de l\'eix','25,2°']],
+  atm:[['Temperatura mitjana','−65 °C (de −140 °C a 20 °C)'],['Atmosfera','diòxid de carboni ≈ 95 %, nitrogen ≈ 3 %, argó ≈ 2 %'],['Pressió superficial','≈ 0,6 % de la terrestre']],
+  sat:[['Llunes','2: Fobos i Deimos'],['Anells','no']],
+  missions:'Viking, Mars Express, Curiosity, Perseverance (amb l\'helicòpter Ingenuity).',
+  facts:['L\'Olympus Mons, d\'uns 22 km d\'alçada, és el volcà més alt conegut del sistema solar.','El Valles Marineris és un sistema de canyons de gairebé 4.000 km de llarg.','El color vermell ve de l\'òxid de ferro de la pols; hi ha tempestes que poden cobrir tot el planeta.']},
+ 'Júpiter':{kind:'Gegant gasós',dk:139820,g:2.36,
+  phys:[['Diàmetre mitjà','139.820 km (10,97 × Terra)'],['Massa',E('1,898',27)+' (317,8 × Terra)'],['Gravetat (a 1 bar)','23,1 m/s² (2,36 g)'],['Densitat mitjana','1,33 g/cm³'],['Velocitat d\'escapament','59,5 km/s']],
+  orb:[['Distància al Sol','5,20 UA · de 741 a 817 M km'],['Any (una volta)','11,86 anys'],['Velocitat orbital','13,1 km/s'],['Rotació','9 h 56 min'],['Dia solar','9,9 h'],['Inclinació de l\'eix','3,1°']],
+  atm:[['Temperatura (a 1 bar)','−110 °C'],['Atmosfera','hidrogen ≈ 90 %, heli ≈ 10 %']],
+  sat:[['Llunes','més de 90. Les 4 principals: Io, Europa, Ganimedes i Cal·listo'],['Anells','sí, tènues']],
+  missions:'Pioneer, Voyager, Galileo, Juno. Europa Clipper (NASA) i JUICE (ESA) hi viatgen.',
+  facts:['La seva massa és més del doble que la de tots els altres planetes junts.','La Gran Taca Vermella és una tempesta més gran que la Terra, observada des de fa segles.','Ganimedes és la lluna més gran del sistema solar, més gran que Mercuri. Europa té un oceà d\'aigua sota el gel.']},
+ 'Saturn':{kind:'Gegant gasós',dk:116460,g:0.92,
+  phys:[['Diàmetre mitjà','116.460 km (9,14 × Terra)'],['Massa',E('5,68',26)+' (95,2 × Terra)'],['Gravetat (a 1 bar)','9,0 m/s² (0,92 g)'],['Densitat mitjana','0,69 g/cm³ (menor que l\'aigua)'],['Velocitat d\'escapament','35,5 km/s']],
+  orb:[['Distància al Sol','9,58 UA · de 1.352 a 1.514 M km'],['Any (una volta)','29,5 anys'],['Velocitat orbital','9,7 km/s'],['Rotació','≈ 10,7 h'],['Dia solar','≈ 10,7 h'],['Inclinació de l\'eix','26,7°']],
+  atm:[['Temperatura (a 1 bar)','−140 °C'],['Atmosfera','hidrogen ≈ 96 %, heli ≈ 3 %']],
+  sat:[['Llunes','més de 200. Entre les principals: Tità, Encèlad, Rea, Japet, Dione'],['Anells','sí, els més extensos; sobretot gel d\'aigua']],
+  missions:'Pioneer 11, Voyager 1 i 2, Cassini–Huygens (2004–2017).',
+  facts:['La seva densitat és tan baixa que flotaria sobre l\'aigua.','Encèlad expulsa guèisers de vapor d\'aigua cap a l\'espai; Tità té una atmosfera espessa i llacs de metà líquid.','Al pol nord hi ha una tempesta amb forma d\'hexàgon.']},
+ 'Urà':{kind:'Gegant gelat',dk:50724,g:0.89,
+  phys:[['Diàmetre mitjà','50.724 km (3,98 × Terra)'],['Massa',E('8,68',25)+' (14,5 × Terra)'],['Gravetat (a 1 bar)','8,7 m/s² (0,89 g)'],['Densitat mitjana','1,27 g/cm³'],['Velocitat d\'escapament','21,3 km/s']],
+  orb:[['Distància al Sol','19,2 UA · de 2.741 a 3.004 M km'],['Any (una volta)','84 anys'],['Velocitat orbital','6,8 km/s'],['Rotació','17 h 14 min (retrògrada)'],['Dia solar','17,2 h'],['Inclinació de l\'eix','97,8°']],
+  atm:[['Temperatura (a 1 bar)','−195 °C (mínim registrat: uns −224 °C)'],['Atmosfera','hidrogen ≈ 83 %, heli ≈ 15 %, metà ≈ 2,3 %']],
+  sat:[['Llunes','uns 28. Entre les principals: Titània, Oberó, Umbriel, Ariel, Miranda'],['Anells','13']],
+  missions:'Voyager 2 (1986), l\'única nau que l\'ha visitat.',
+  facts:['Va ser el primer planeta descobert amb telescopi, el 1781, per William Herschel.','Té l\'eix gairebé estirat: cada pol passa uns 42 anys a la llum i uns 42 a la foscor.','La seva atmosfera és la més freda de tots els planetes; el metà li dona el color blau verdós.']},
+ 'Neptú':{kind:'Gegant gelat',dk:49244,g:1.12,
+  phys:[['Diàmetre mitjà','49.244 km (3,86 × Terra)'],['Massa',E('1,02',26)+' (17,1 × Terra)'],['Gravetat (a 1 bar)','11,0 m/s² (1,12 g)'],['Densitat mitjana','1,64 g/cm³'],['Velocitat d\'escapament','23,5 km/s']],
+  orb:[['Distància al Sol','30,05 UA · uns 4.500 M km'],['Any (una volta)','164,8 anys'],['Velocitat orbital','5,4 km/s'],['Rotació','16 h 6 min'],['Dia solar','16,1 h'],['Inclinació de l\'eix','28,3°']],
+  atm:[['Temperatura (a 1 bar)','−200 °C'],['Atmosfera','hidrogen ≈ 80 %, heli ≈ 19 %, metà ≈ 1,5 %']],
+  sat:[['Llunes','uns 16. La més gran: Tritó'],['Anells','5 de principals']],
+  missions:'Voyager 2 (1989), l\'única nau que l\'ha visitat.',
+  facts:['Es va descobrir el 1846 després de calcular-ne la posició a partir de les pertorbacions d\'Urà.','Té els vents més ràpids del sistema solar, de més de 2.000 km/h.','Tritó orbita en sentit contrari al del gir del planeta i té guèisers de nitrogen. El 2011 Neptú va completar la primera volta al Sol des que es va descobrir.']}
+};
+var FXORDER=['Mercuri','Venus','Terra','Mart','Júpiter','Saturn','Urà','Neptú'];
+/* ---------- Planetes nans i cometa Halley: elements orbitals reals ---------- */
+function orbXYZ(o,a,e,E){
+  var D=Math.PI/180,w=o.w*D,O=o.O*D,I=o.i*D;
+  var xp=a*(Math.cos(E)-e),yp=a*Math.sqrt(1-e*e)*Math.sin(E);
+  var cw=Math.cos(w),sw=Math.sin(w),cO=Math.cos(O),sO=Math.sin(O),cI=Math.cos(I),sI=Math.sin(I);
+  return {x:(cw*cO-sw*sO*cI)*xp+(-sw*cO-cw*sO*cI)*yp,
+          y:(cw*sO+sw*cO*cI)*xp+(-sw*sO+cw*cO*cI)*yp,
+          z:(sw*sI)*xp+(cw*sI)*yp};
+}
+function kepPos(o,jd){
+  var D=Math.PI/180,a=o.q?o.q/(1-o.e):o.a,e=o.e,n=0.9856076686/Math.pow(a,1.5);
+  var M=(o.Tp!==undefined)?n*(jd-o.Tp):o.M+n*(jd-o.ep);
+  M=((M%360)+540)%360-180;M*=D;
+  var lo=-Math.PI,hi=Math.PI,E=0;
+  for(var k=0;k<56;k++){E=(lo+hi)/2;if(E-e*Math.sin(E)-M>0)hi=E;else lo=E}
+  return orbXYZ(o,a,e,E);
+}
+// UA eclíptiques → escena (Y amunt), amb la mateixa compressió radial que els planetes
+function toScene(v,out){
+  var r=Math.sqrt(v.x*v.x+v.y*v.y+v.z*v.z),k=Rorb(r)/r;
+  return (out||new THREE.Vector3()).set(v.x*k,v.z*k,-v.y*k);
+}
+var DW=[
+ {name:'Plutó',r:0.32,col:'#d8b99a',c1:[150,120,95],c2:[225,200,170],tag:'Planeta nan · cinturó de Kuiper',
+  o:{a:39.36217,e:0.24673,i:17.1719,w:113.3779,O:110.3333,M:52.1772,ep:2460800.5},
+  diam:'2.377 km',dist:'39,5 UA de mitjana',year:'248 anys',moons:'5',
+  fact:'Es va considerar el novè planeta des del 1930 fins al 2006. La sonda New Horizons el va sobrevolar el 2015.'},
+ {name:'Ceres',r:0.18,col:'#a8a49c',c1:[90,88,84],c2:[160,156,150],tag:'Planeta nan · cinturó d\'asteroides',
+  o:{a:2.7653485,e:0.07913825,i:10.58682,w:72.58981,O:80.39320,M:113.4104434,ep:2455400.5},
+  diam:'939 km',dist:'2,77 UA de mitjana',year:'4,6 anys',moons:'0',
+  fact:'És el cos més gran del cinturó d\'asteroides, i l\'únic planeta nan del sistema solar interior.'},
+ {name:'Eris',r:0.3,col:'#e4e4ea',c1:[200,200,205],c2:[236,236,242],tag:'Planeta nan · disc dispers',
+  o:{a:67.864,e:0.43607,i:44.040,w:151.639,O:35.951,M:205.989,ep:2459000.5},
+  diam:'2.326 km',dist:'67,9 UA de mitjana',year:'559 anys',moons:'1',
+  fact:'Més massiu que Plutó. Va ser el seu descobriment (2005) el que va empènyer a redefinir què és un planeta.'},
+ {name:'Haumea',r:0.24,col:'#d9dce6',c1:[200,202,210],c2:[236,238,244],tag:'Planeta nan · cinturó de Kuiper',squash:[1.35,0.85,0.62],
+  o:{a:42.961069,e:0.197030758,i:28.20834153,w:240.975997,O:121.825355,M:221.565959,ep:2460800.5},
+  diam:'uns 1.600 km (allargat)',dist:'43,0 UA de mitjana',year:'uns 282 anys',moons:'2',
+  fact:'Gira en menys de 4 hores i això l\'ha allargat com un ou. Té un anell, descobert el 2017.'},
+ {name:'Makemake',r:0.24,col:'#c98f6e',c1:[150,95,70],c2:[205,145,110],tag:'Planeta nan · cinturó de Kuiper',
+  o:{a:45.7615,e:0.154015,i:28.9945152,w:296.6074,O:79.5056,M:159.0192,ep:2457600.5},
+  diam:'uns 1.430 km',dist:'45,8 UA de mitjana',year:'uns 305 anys',moons:'1',
+  fact:'Descobert el 2005. La seva superfície és de metà gelat i té un to vermellós.'},
+ {name:'Halley',r:0.13,col:'#9fd4ff',comet:true,c1:[40,38,36],c2:[90,86,82],tag:'Cometa periòdic',
+  o:{q:0.59278,e:0.96658,i:161.96,w:112.05,O:59.396,Tp:2474033.5},
+  diam:'nucli d\'uns 15 × 8 km',dist:'de 0,59 a 35 UA',year:'uns 75 anys',moons:'0',
+  fact:'Torna cada uns 75 anys: l\'últim periheli va ser el 1986 i el proper serà el 28 de juliol de 2061. Orbita en sentit contrari als planetes.'}
+];
+FX['Plutó']={kind:'Planeta nan',dk:2377,g:0.063,
+  phys:[['Diàmetre mitjà','2.377 km (0,19 × Terra)'],['Massa',E('1,30',22)+' (0,0022 × Terra)'],['Gravetat superficial','0,62 m/s² (0,063 g)'],['Densitat mitjana','1,85 g/cm³'],['Velocitat d\'escapament','1,2 km/s']],
+  orb:[['Distància al Sol','39,5 UA de mitjana · de 29,7 a 49,3 UA'],['La llum del Sol hi triga','unes 5 h 30 min'],['Any (una volta)','248 anys'],['Rotació','6,39 dies (retrògrada)'],['Inclinació de l\'eix','122,5°'],['Inclinació de l\'òrbita','17,2°']],
+  atm:[['Temperatura mitjana','−229 °C (44 K)'],['Atmosfera','molt tènua: nitrogen, metà i monòxid de carboni']],
+  sat:[['Llunes','5: Caront (1.212 km), Nix, Hidra, Cèrber i Estix'],['Anells','no']],
+  missions:'New Horizons (NASA) el va sobrevolar el 14 de juliol de 2015.',
+  facts:['Clyde Tombaugh el va descobrir el 1930. Fins al 2006 es va considerar el novè planeta, any en què la UAI el va reclassificar com a planeta nan.','Caront és tan gran respecte de Plutó que el centre de gravetat comú dels dos queda fora de Plutó: sovint se\'ls descriu com un planeta doble.','Fa dues voltes al Sol per cada tres que en fa Neptú (resonància 3:2), de manera que no s\'hi arriben a acostar.']};
+FX['Ceres']={kind:'Planeta nan',dk:939,g:0.029,
+  phys:[['Diàmetre mitjà','939 km (0,07 × Terra)'],['Massa',E('9,38',20)+' (0,00016 × Terra)'],['Gravetat superficial','0,28 m/s² (0,029 g)'],['Densitat mitjana','2,16 g/cm³'],['Velocitat d\'escapament','0,51 km/s']],
+  orb:[['Distància al Sol','2,77 UA de mitjana · de 2,55 a 2,98 UA'],['Any (una volta)','4,6 anys'],['Rotació','9 h 4 min'],['Inclinació de l\'òrbita','10,6°']],
+  atm:[['Temperatura mitjana','uns −105 °C (≈ 168 K)'],['Atmosfera','pràcticament cap']],
+  sat:[['Llunes','cap'],['Anells','no']],
+  missions:'Dawn (NASA) hi va orbitar entre el 2015 i el 2018.',
+  facts:['Giuseppe Piazzi la va descobrir l\'1 de gener de 1801 i durant dècades es va considerar un planeta.','És l\'objecte més gran del cinturó d\'asteroides i en concentra aproximadament un terç de la massa.','Les taques brillants del cràter Occator són dipòsits de sals.']};
+FX['Eris']={kind:'Planeta nan',dk:2326,g:0.084,
+  phys:[['Diàmetre mitjà','2.326 km (0,18 × Terra)'],['Massa',E('1,66',22)+' (127 % de Plutó)'],['Gravetat superficial','0,82 m/s² (0,084 g)'],['Densitat mitjana','2,43 g/cm³']],
+  orb:[['Distància al Sol','67,9 UA de mitjana · de 38,3 a 97,5 UA'],['La llum del Sol hi triga','unes 9 h 25 min de mitjana'],['Any (una volta)','559 anys'],['Inclinació de l\'òrbita','44,0°']],
+  atm:[['Temperatura mitjana','uns −231 °C (≈ 42 K)']],
+  sat:[['Llunes','1: Disnòmia'],['Anells','no']],
+  missions:'Cap sonda no l\'ha visitat; s\'estudia amb telescopis com el Keck i el Hubble.',
+  facts:['Va ser descobert per Michael Brown, Chad Trujillo i David Rabinowitz. L\'anunci, el 2005, va empènyer la UAI a definir què és un planeta el 2006.','Té més massa que Plutó, tot i ser una mica més petit de diàmetre.','Ara és a prop del punt més llunyà de l\'òrbita, a uns 95 UA del Sol, i la llum solar hi triga unes 13 hores.']};
+FX['Haumea']={kind:'Planeta nan',dk:1600,
+  phys:[['Diàmetre','uns 1.600 km de mitjana; uns 2.300 km de llarg'],['Massa',E('4,0',21)+' (un terç de Plutó)'],['Forma','el·lipsoide allargat']],
+  orb:[['Distància al Sol','43,0 UA de mitjana'],['Any (una volta)','uns 282 anys'],['Rotació','uns 3,9 hores'],['Inclinació de l\'òrbita','28,2°']],
+  atm:[['Temperatura','uns −241 °C (≈ 32 K)']],
+  sat:[['Llunes','2: Hiʻiaka i Namaka'],['Anells','sí, descobert el 2017']],
+  missions:'Cap.',
+  facts:['Gira tan de pressa, una volta cada 3,9 hores, que s\'ha aplanat i allargat com un ou.','El 2017 es va descobrir que té un anell, en observar-lo passar davant d\'un estel.']};
+FX['Makemake']={kind:'Planeta nan',dk:1430,
+  phys:[['Diàmetre','uns 1.430 km'],['Massa',E('3',21)+' (aprox.)']],
+  orb:[['Distància al Sol','45,8 UA de mitjana'],['Any (una volta)','uns 305 anys'],['Rotació','uns 22,8 hores'],['Inclinació de l\'òrbita','29,0°']],
+  atm:[['Temperatura','uns −239 °C (≈ 30 K)']],
+  sat:[['Llunes','1: MK 2, descoberta el 2016'],['Anells','no coneguts']],
+  missions:'Cap.',
+  facts:['Michael Brown i el seu equip el van descobrir el 31 de març de 2005.','El nom ve del déu creador del poble rapa nui, de l\'illa de Pasqua.','La superfície és coberta de metà gelat, amb un color vermellós.']};
+FX['Halley']={kind:'Cometa periòdic',
+  phys:[['Nucli','uns 15 × 8 km'],['Excentricitat de l\'òrbita','0,967']],
+  orb:[['Periheli','0,59 UA (entre Mercuri i Venus)'],['Afeli','uns 35 UA (més lluny que Neptú)'],['Període','uns 75 anys (entre 74 i 80 al llarg de la història)'],['Últim periheli','9 de febrer de 1986'],['Proper periheli','28 de juliol de 2061'],['Inclinació de l\'òrbita','162° (retrògrada)']],
+  atm:[['Coma i cua','només es formen a prop del Sol, quan el gel s\'evapora'],['Direcció de la cua','sempre lluny del Sol']],
+  sat:[['Llunes','cap']],
+  missions:'El 1986 el van visitar Giotto (ESA), Vega 1 i 2 (URSS), Suisei i Sakigake (Japó).',
+  facts:['Edmond Halley va deduir el 1705 que els cometes vistos el 1531, el 1607 i el 1682 eren el mateix, i en va predir el retorn.','Se\'n coneixen observacions des de, com a mínim, el 240 aC.','Va passar per l\'afeli el 9 de desembre de 2023. Ara és més lluny que Neptú, així que no té cua.']};
+
+var weightKg=70;
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function dl(rows){return '<dl>'+rows.map(function(r){return '<dt>'+esc(r[0])+'</dt><dd>'+r[1]+'</dd>'}).join('')+'</dl>'}
+function renderFitxa(it){
+  var f=it.fx,box=document.getElementById('fitxa'),h='';
+  h+='<button class="close" id="fclose" aria-label="Tanca la fitxa">✕</button>';
+  h+='<h2>'+esc(it.name)+'</h2><div class="mut">'+esc(f.kind)+'</div>';
+  if(it.img)h+='<img class="map" src="'+it.img+'" alt="Mapa de la superfície de '+esc(it.name)+'" loading="lazy">';
+  h+='<div class="sec"><h3>Dades físiques</h3>'+dl(f.phys)+'</div>';
+  h+='<div class="sec"><h3>Òrbita i rotació</h3>'+dl(f.orb)+'</div>';
+  h+='<div class="sec"><h3>Temperatura i atmosfera</h3>'+dl(f.atm)+'</div>';
+  h+='<div class="sec"><h3>'+(it.name==='Sol'?'Sistema':'Llunes i anells')+'</h3>'+dl(f.sat)+'</div>';
+  h+='<div class="sec"><h3>Missions</h3><p>'+esc(f.missions)+'</p></div>';
+  if(f.dk&&FXORDER.indexOf(it.name)>=0){
+    var max=139820,rows='';
+    FXORDER.forEach(function(n){
+      var d=FX[n].dk,w=Math.max(1.5,d/max*100);
+      rows+='<div class="'+(n===it.name?'on':'')+'">'+esc(n)+'</div><div class="bw"><div class="bar" style="width:'+w.toFixed(1)+'%"></div></div>';
+    });
+    h+='<div class="sec"><h3>Mida comparada (diàmetre)</h3><div class="cmp">'+rows+'</div></div>';
+  }
+  if(f.g!==undefined)h+='<div class="sec"><h3>Quant pesaries?</h3><div class="wt"><span>Si a la Terra peses</span><input type="number" id="wkg" min="1" max="300" value="'+weightKg+'" aria-label="El teu pes en quilos"><span>kg, aquí pesaries</span><b id="wres"></b></div>'+
+     (FXORDER.indexOf(it.name)>3?'<div class="fitxa-note">Als gegants es compta a l\'altura on la pressió és d\'1 bar, perquè no tenen superfície sòlida.</div>':'')+'</div>';
+  h+='<div class="sec"><h3>Sabies que…?</h3><ul>'+f.facts.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>';
+  h+='<div class="fitxa-note">Dades arrodonides de les fitxes planetàries de la NASA. Diàmetres: valors mitjans.</div>';
+  box.innerHTML=h;
+  var inp=document.getElementById('wkg'),res=document.getElementById('wres');
+  if(!inp){document.getElementById('fclose').onclick=closeFitxa;box.scrollTop=0;return}
+  function calc(){
+    var v=parseFloat(inp.value);
+    if(!(v>0)){res.textContent='—';return}
+    weightKg=v;res.textContent=fnum(v*f.g,v*f.g<100?1:0)+' kg';
+  }
+  inp.oninput=calc;calc();
+  document.getElementById('fclose').onclick=closeFitxa;
+  box.scrollTop=0;
+}
+function openFitxa(it){
+  renderFitxa(it);
+  document.getElementById('fitxa').style.display='block';
+  document.getElementById('info').style.display='none';
+}
+function closeFitxa(){
+  document.getElementById('fitxa').style.display='none';
+  document.getElementById('info').style.display='';
+}
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  if(document.getElementById('cmpP').style.display==='block')closeCmp();
+  else if(document.getElementById('qzP').style.display==='block')closeQuiz();
+  else if(document.getElementById('fitxa').style.display==='block')closeFitxa();else if(touring)stopTour();
+});
+
+function ringTexture(){
+  var c=document.createElement('canvas');c.width=512;c.height=4;var g=c.getContext('2d');
+  for(var x=0;x<512;x++){
+    var u=x/512,a=0.18+0.5*vn(u*40,1,2)+0.25*vn(u*120,3,4);
+    if(u<0.1)a*=0.35;
+    if(u>0.64&&u<0.69)a*=0.06;
+    if(u>0.92)a*=Math.max(0,(1-u)/0.08);
+    g.fillStyle='rgba(222,200,160,'+Math.max(0,Math.min(0.92,a))+')';g.fillRect(x,0,1,4);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function atmoSprite(r,rgb,peak,k){
+  var c=document.createElement('canvas');c.width=c.height=256;var g=c.getContext('2d');
+  var gr=g.createRadialGradient(128,128,0,128,128,128),l=1/k;
+  function col(a){return 'rgba('+rgb[0]+','+rgb[1]+','+rgb[2]+','+a+')'}
+  gr.addColorStop(0,col(peak));gr.addColorStop(l,col(peak));
+  gr.addColorStop(Math.min(0.99,l+0.06),col(peak*0.45));gr.addColorStop(Math.min(0.99,l+0.17),col(peak*0.12));gr.addColorStop(1,col(0));
+  g.fillStyle=gr;g.fillRect(0,0,256,256);
+  var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
+  sp.scale.set(2*r*k,2*r*k,1);return sp;
+}
+function buildSolar(S){
+  var G=S.group;
+  G.add(new THREE.AmbientLight(0x7080a0,0.22));
+  G.add(new THREE.PointLight(0xffffff,1.35,0));
+  S.orbits=[];
+  var sunMesh=new THREE.Mesh(new THREE.SphereGeometry(SUN.r,64,48),new THREE.MeshBasicMaterial({map:TEX.sun()}));
+  G.add(sunMesh);
+  var gl=glowSprite(0xff9a30,SUN.r*7);G.add(gl);
+  S.sunMesh=sunMesh;
+
+  addItem(S,{name:'Vista general',overview:true,tag:'Sistema solar',
+    rows:[['Cos central','Sol'],['Planetes','8'],['Escala','Mides i distàncies comprimides'],['Posicions','Angles reals (JPL)']],
+    fact:'Toca un planeta (o un botó de baix) per apropar-t\'hi i veure\'n les dades. Cada planeta és a la posició angular real de la data indicada; les distàncies i mides estan comprimides perquè no caben en una sola pantalla.',
+    dist:125,minDist:3,col:'#8fb0ff'});
+  addItem(S,{name:SUN.name,obj:sunMesh,r:SUN.r,tag:SUN.tag,rows:SUN.data,fact:SUN.fact,dist:24,minDist:SUN.r*1.5,col:SUN.col,pick:sunMesh,fx:FX['Sol']});
+
+  P.forEach(function(p,i){
+    p.R=Rorb(p.au);p.phase=i*1.37+0.4;
+    p.root=new THREE.Group();G.add(p.root);
+    p.tiltG=new THREE.Group();p.tiltG.rotation.z=p.tilt*Math.PI/180;p.root.add(p.tiltG);
+    var pm=p.img==='textures/earth.jpg'
+      ?new THREE.MeshPhongMaterial({color:p.col,shininess:18,specular:0x555555,bumpScale:0.5})
+      :new THREE.MeshStandardMaterial({color:p.col,roughness:1,metalness:0});
+    loadTex(p.img,function(t){pm.map=t;pm.color.set(0xffffff);pm.needsUpdate=true},
+      function(){pm.map=p.tex();pm.color.set(0xffffff);pm.needsUpdate=true});
+    if(p.clouds){
+      loadTex('textures/earth_spec.jpg',function(t){pm.specularMap=t;pm.needsUpdate=true});
+    }
+    p.mesh=new THREE.Mesh(new THREE.SphereGeometry(p.r,64,48),pm);
+    p.tiltG.add(p.mesh);
+    if(p.clouds){
+      // Terra de nit: llums de les ciutats només a la cara fosca
+      var nu=p.nu={uLights:{value:null},uSunV:{value:new THREE.Vector3()}};
+      loadTex('textures/earth_lights.jpg',function(t){nu.uLights.value=t});
+      pm.onBeforeCompile=function(sh){
+        sh.uniforms.uLights=nu.uLights;sh.uniforms.uSunV=nu.uSunV;
+        sh.vertexShader=sh.vertexShader
+          .replace('#include <common>','#include <common>\nvarying vec2 vUvN;')
+          .replace('#include <begin_vertex>','#include <begin_vertex>\nvUvN=uv;');
+        sh.fragmentShader=sh.fragmentShader
+          .replace('#include <common>','#include <common>\nvarying vec2 vUvN;\nuniform sampler2D uLights;\nuniform vec3 uSunV;')
+          .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n{ vec3 sdir=normalize(uSunV+vViewPosition); float nl=dot(normalize(normal),sdir); float nite=smoothstep(0.08,-0.18,nl); totalEmissiveRadiance+=texture2D(uLights,vUvN).rgb*nite*1.15; }');
+      };
+      pm.customProgramCacheKey=function(){return 'earth-night'};
+    }
+    if(p.name==='Terra')p.root.add(atmoSprite(p.r,[110,170,255],0.6,1.3));
+    if(p.name==='Venus')p.root.add(atmoSprite(p.r,[255,225,160],0.4,1.2));
+    if(p.clouds){
+      var cm=new THREE.MeshLambertMaterial({transparent:true,depthWrite:false});
+      p.cl=new THREE.Mesh(new THREE.SphereGeometry(p.r*1.015,48,32),cm);
+      p.cl.visible=false;p.tiltG.add(p.cl);
+      loadTex('textures/earth_clouds.png',function(t){cm.map=t;cm.needsUpdate=true;p.cl.visible=true},
+        function(){cm.map=TEX.clouds();cm.needsUpdate=true;p.cl.visible=true});
+    }
+    if(p.ring){
+      var rg=new THREE.RingGeometry(p.r*1.3,p.r*2.35,128,1),pos=rg.attributes.position,uv=rg.attributes.uv,v=new THREE.Vector3();
+      for(var k=0;k<pos.count;k++){v.fromBufferAttribute(pos,k);uv.setXY(k,(v.length()-p.r*1.3)/(p.r*1.05),0.5)}
+      var rmat=new THREE.MeshBasicMaterial({transparent:true,side:THREE.DoubleSide,depthWrite:false});
+      // Ombra dels anells sobre el planeta i del planeta sobre els anells (llum del Sol a l'origen)
+      var RU=p.ru={uRC:{value:new THREE.Vector3()},uRN:{value:new THREE.Vector3(0,1,0)},uRin:{value:p.r*1.3},uRout:{value:p.r*2.35},uRP:{value:p.r}};
+      var vtx=function(v){return v.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;')};
+      pm.onBeforeCompile=function(sh){
+        sh.uniforms.uRC=RU.uRC;sh.uniforms.uRN=RU.uRN;sh.uniforms.uRin=RU.uRin;sh.uniforms.uRout=RU.uRout;
+        sh.vertexShader=vtx(sh.vertexShader);
+        sh.fragmentShader=sh.fragmentShader
+          .replace('#include <common>','#include <common>\nvarying vec3 vWP;\nuniform vec3 uRC;\nuniform vec3 uRN;\nuniform float uRin;\nuniform float uRout;')
+          .replace('#include <tonemapping_fragment>','{ vec3 sd=normalize(-vWP); float dn=dot(uRN,sd); if(abs(dn)>0.002){ float tt=dot(uRN,uRC-vWP)/dn; if(tt>0.0){ float rr=length(vWP+sd*tt-uRC); if(rr>uRin&&rr<uRout) gl_FragColor.rgb*=0.4; } } }\n#include <tonemapping_fragment>');
+      };
+      pm.customProgramCacheKey=function(){return 'saturn-ringshadow'};
+      rmat.onBeforeCompile=function(sh){
+        sh.uniforms.uRC=RU.uRC;sh.uniforms.uRP=RU.uRP;
+        sh.vertexShader=vtx(sh.vertexShader);
+        sh.fragmentShader=sh.fragmentShader
+          .replace('#include <common>','#include <common>\nvarying vec3 vWP;\nuniform vec3 uRC;\nuniform float uRP;')
+          .replace('#include <tonemapping_fragment>','{ vec3 sd=normalize(-vWP); vec3 oc=vWP-uRC; float bb=dot(oc,sd); float cc=dot(oc,oc)-uRP*uRP; if(bb<0.0&&bb*bb-cc>0.0) gl_FragColor.rgb*=0.22; }\n#include <tonemapping_fragment>');
+      };
+      rmat.customProgramCacheKey=function(){return 'saturn-ring'};
+      var ring=new THREE.Mesh(rg,rmat);ring.visible=false;
+      ring.rotation.x=Math.PI/2;p.tiltG.add(ring);
+      loadTex('textures/saturn_ring.png',function(t){rmat.map=t;rmat.needsUpdate=true;ring.visible=true},
+        function(){rmat.map=ringTexture();rmat.needsUpdate=true;ring.visible=true});
+    }
+    var ol=circle(p.R,0x5a6a96,0.55);G.add(ol);S.orbits.push(ol);
+    p.moons=p.ms.map(function(m,j){
+      var mmat=new THREE.MeshStandardMaterial({roughness:1});
+      if(m.img){
+        mmat.color.set(0x9a9892);
+        loadTex(m.img,function(t){mmat.map=t;mmat.color.set(0xffffff);mmat.needsUpdate=true},
+          function(){mmat.map=TEX.rocky(m.c1,m.c2,4,m.cr,128);mmat.color.set(0xffffff);mmat.needsUpdate=true});
+      }else mmat.map=TEX.rocky(m.c1,m.c2,4,m.cr,128);
+      var mm=new THREE.Mesh(new THREE.SphereGeometry(m.r,32,24),mmat);
+      p.root.add(mm);
+      var ml=circle(m.a,0x5a6a96,0.35);p.root.add(ml);S.orbits.push(ml);
+      var sg=m.pd<0?-1:1;
+      return {mesh:mm,a:m.a,w:sg*TAU/(5*Math.sqrt(Math.abs(m.pd))),ph:j*2.1,real:m.n==='Lluna'};
+    });
+    addItem(S,{name:p.name,obj:p.root,r:p.r,tag:p.tag,
+      rows:[['Diàmetre',p.diam],['Distància al Sol',p.dist],['Any (una volta)',p.year],['Llunes',p.moons]],
+      fact:p.fact,dist:Math.max(3,p.r*5.2),minDist:p.r*1.7,col:p.col,pick:p.mesh,fx:FX[p.name],img:p.img});
+  });
+  /* Planetes nans i cometa Halley: òrbites reals (inclinades), posició segons la data */
+  S.dw=[];
+  DW.forEach(function(d){
+    var grp=new THREE.Group();G.add(grp);
+    var mat=new THREE.MeshStandardMaterial({roughness:1,map:TEX.rocky(d.c1,d.c2,3.5,!d.comet,128)});
+    var mesh=new THREE.Mesh(new THREE.SphereGeometry(d.r,32,24),mat);
+    if(d.squash)mesh.scale.set(d.squash[0],d.squash[1],d.squash[2]);
+    grp.add(mesh);
+    var tail=null;
+    if(d.comet){
+      grp.add(glowSprite(0x9fd4ff,1.6));
+      var cg=new THREE.ConeGeometry(0.4,1,18,1,true);cg.translate(0,-0.5,0);
+      tail=new THREE.Mesh(cg,new THREE.MeshBasicMaterial({color:0x9fd0ff,transparent:true,opacity:0.3,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+      tail.visible=false;grp.add(tail);
+    }
+    var pk=new THREE.Mesh(new THREE.SphereGeometry(Math.max(d.r*2.2,0.8),8,6),HIDDEN);grp.add(pk);
+    // òrbita completa
+    var a=d.o.q?d.o.q/(1-d.o.e):d.o.a,pts=[];
+    for(var j=0;j<360;j++){pts.push(toScene(orbXYZ(d.o,a,d.o.e,j/360*TAU)))}
+    var ol=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:d.comet?0x5f9fd8:0x56608a,transparent:true,opacity:0.45}));
+    G.add(ol);S.orbits.push(ol);
+    S.dw.push({d:d,grp:grp,mesh:mesh,tail:tail});
+    addItem(S,{name:d.name,obj:grp,r:d.r,tag:d.tag,
+      rows:[['Diàmetre',d.diam],['Distància al Sol',d.dist],['Any (una volta)',d.year],['Llunes',d.moons]],
+      fact:d.fact,dist:Math.max(2,d.r*8),minDist:d.r*1.8,col:d.col,pick:pk,fx:FX[d.name]});
+  });
+  S.toggle={label:'Òrbites',objs:S.orbits};
+  S.timed=true;S.speedV=42;S.jd=nowJD();
+  S.clockFn=function(){
+    var ds=document.getElementById('dsel'),iso=S.jd<=JD2050?isoDate(S.jd):'';
+    if(iso&&document.activeElement!==ds&&ds.value!==iso)ds.value=iso;
+    return 'Data simulada: '+fmtDate(S.jd)+(S.jd>JD2050?' · fora del rang d\'alta precisió (1800–2050)':'');
+  };
+
+  /* Pols de llum: front d'ona que surt del Sol; el comptador dóna el temps real de llum */
+  var lring=new THREE.Mesh(new THREE.RingGeometry(0.965,1,160,1),
+    new THREE.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:0.9,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
+  lring.rotation.x=-Math.PI/2;lring.visible=false;G.add(lring);
+  var LG=S.light={on:false,shown:false,d:SUN.r,speed:3.5,done:0,cells:[]};
+  function lightAU(d){return d<10?0:Math.pow((d-10)/7.5,2)}
+  function setLt(t){document.getElementById('lt').textContent=t}
+  S.launchLight=function(){
+    LG.on=true;LG.shown=true;LG.d=SUN.r;LG.done=0;LG.cells=[];
+    var rows=document.getElementById('lrows');rows.innerHTML='';
+    P.forEach(function(p){
+      var n=document.createElement('span');n.className='n';n.textContent=p.name;
+      var v=document.createElement('span');v.className='v';v.textContent='…';
+      rows.appendChild(n);rows.appendChild(v);LG.cells.push(v);
+    });
+    document.getElementById('lbox').style.display='block';
+    lring.visible=true;lring.scale.set(SUN.r,SUN.r,1);
+    setLt('Temps de la llum: 0 s');
+    focus(0);
+  };
+  function lightStep(dt){
+    if(!LG.on)return;
+    LG.d+=LG.speed*dt;var d=LG.d;
+    lring.scale.set(d,d,1);lring.material.opacity=Math.max(0.25,0.9-d/70);
+    setLt('Temps de la llum: '+fmtLight(lightAU(d)*C_LIGHT));
+    while(LG.done<P.length&&d>=P[LG.done].R){
+      LG.cells[LG.done].textContent=fmtLight(P[LG.done].au*C_LIGHT);LG.done++;
+    }
+    if(LG.done>=P.length&&d>P[P.length-1].R+1.5){
+      LG.on=false;lring.visible=false;
+      setLt('La llum ha arribat a Neptú: '+fmtLight(P[P.length-1].au*C_LIGHT));
+    }
+  }
+
+  S.update=function(dt,run){
+    if(run){
+      S.T+=dt*daysPerSec;S.jd+=dt*daysPerSec;sunMesh.rotation.y+=dt*0.05;
+      P.forEach(function(p){p.mesh.rotation.y+=p.rot*dt;if(p.cl)p.cl.rotation.y+=p.rot*dt*1.15});
+    }
+    P.forEach(function(p){
+      var h=helio(EL[EK[p.name]],S.jd),a=Math.atan2(h.y,h.x);   // longitud heliocèntrica real
+      p.root.position.set(p.R*Math.cos(a),0,-p.R*Math.sin(a));
+      p.moons.forEach(function(m){
+        var b=m.real?(218.3164+13.17639648*(S.jd-2451545.0))*Math.PI/180:m.ph+m.w*S.T;  // Lluna: longitud mitjana real
+        m.mesh.position.set(m.a*Math.cos(b),0,-m.a*Math.sin(b));
+      });
+    });
+    S.dw.forEach(function(w){
+      var v=kepPos(w.d.o,S.jd);toScene(v,w.grp.position);
+      if(run)w.mesh.rotation.y+=dt*0.3;
+      if(w.tail){
+        var r=Math.sqrt(v.x*v.x+v.y*v.y+v.z*v.z),L=Math.min(9,Math.max(0,(4-r)*2.4));
+        w.tail.visible=L>0.25;
+        if(w.tail.visible){
+          var dir=w.grp.position.clone().normalize();
+          w.tail.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),dir);
+          w.tail.scale.set(0.25+L*0.07,L,0.25+L*0.07);
+        }
+      }
+    });
+    P.forEach(function(p){
+      if(p.nu)p.nu.uSunV.value.set(0,0,0).applyMatrix4(camera.matrixWorldInverse);
+      if(p.ru){p.ru.uRC.value.copy(p.root.position);p.ru.uRN.value.set(0,1,0).applyQuaternion(p.tiltG.quaternion)}
+    });
+    lightStep(dt);
+  };
+}
+
+/* =====================================================================
+   2) TRAPPIST-1 (un altre sistema planetari)
+   Dades: Grimm et al. 2018 (radis i semieixos), Agol et al. 2021 (masses i períodes)
+   ===================================================================== */
+var TP=[
+ {n:'b',R:1.12,M:1.37,P:1.511,a:0.0115,col:[160,120,90],
+  fact:'El planeta més interior: dona una volta a l\'estrella en unes 36 hores.'},
+ {n:'c',R:1.10,M:1.32,P:2.422,a:0.0158,col:[170,130,100],
+  fact:'De mida gairebé terrestre però molt més calent que la Terra, per la proximitat a l\'estrella.'},
+ {n:'d',R:0.78,M:0.39,P:4.050,a:0.0223,col:[150,150,150],
+  fact:'El més petit dels interiors i d\'un dels més lleugers del sistema (uns 0,4 cops la massa de la Terra).'},
+ {n:'e',R:0.91,M:0.70,P:6.100,a:0.0293,col:[110,140,170],
+  fact:'Segons els models, podria tenir aigua líquida: és un dels candidats més estudiats per la seva mida i irradiació.'},
+ {n:'f',R:1.05,M:1.04,P:9.207,a:0.0385,col:[130,160,200],
+  fact:'Orbita al centre de la zona on, segons molts models, podria haver-hi aigua líquida. No es coneix encara si té atmosfera.'},
+ {n:'g',R:1.15,M:1.32,P:12.353,a:0.0469,col:[170,190,200],
+  fact:'El planeta més gran del sistema, amb 1,15 radis terrestres.'},
+ {n:'h',R:0.77,M:0.33,P:18.77,a:0.0619,col:[190,200,215],
+  fact:'El més allunyat de l\'estrella i el més fred: dona una volta en uns 19 dies.'}
+];
+function buildTrappist(S){
+  var G=S.group,AU=350;
+  S.orbits=[];
+  G.add(new THREE.AmbientLight(0x806070,0.3));
+  G.add(new THREE.PointLight(0xff9a60,1.5,0));
+  var star=new THREE.Mesh(new THREE.SphereGeometry(1.2,48,32),new THREE.MeshBasicMaterial({map:TEX.mstar()}));
+  G.add(star);G.add(glowSprite(0xff5a20,8));
+  addItem(S,{name:'Vista general',overview:true,tag:'Sistema TRAPPIST-1 · a uns 40 anys llum',
+    rows:[['Planetes','7, rocosos i de mida terrestre'],['Estrella','nana vermella ultrafreda'],['Escala','Òrbites proporcionals; mides exagerades']],
+    fact:'Les set òrbites caben totes dins de l\'òrbita de Mercuri al sistema solar. Les mides de l\'estrella i dels planetes estan exagerades; les distàncies entre òrbites mantenen la proporció real.',
+    dist:34,minDist:3,col:'#8fb0ff'});
+  addItem(S,{name:'TRAPPIST-1',obj:star,r:1.2,tag:'Estrella (nana vermella ultrafreda, M8 V)',
+    rows:[['Distància','≈ 40 anys llum'],['Constel·lació','Aquari'],['Massa','≈ 0,09 masses solars'],['Radi','≈ 0,12 radis solars'],['Temperatura','≈ 2.500 K'],['Edat','≈ 7.600 milions d\'anys']],
+    fact:'Només és una mica més gran que Júpiter, però molt més massiva. El 2016 i 2017 s\'hi van descobrir set planetes.',
+    dist:9,minDist:2.4,col:'#ff8a50',pick:star});
+  TP.forEach(function(p,i){
+    p.R0=p.a*AU;p.phase=i*0.9+0.5;
+    p.root=new THREE.Group();G.add(p.root);
+    var pm=new THREE.MeshStandardMaterial({map:TEX.rocky(p.col,[Math.min(255,p.col[0]+50),Math.min(255,p.col[1]+45),Math.min(255,p.col[2]+40)],3+i*0.4,i%2===0,256),roughness:1});
+    p.mesh=new THREE.Mesh(new THREE.SphereGeometry(p.R*0.32,40,28),pm);
+    p.root.add(p.mesh);
+    var ol=circle(p.R0,0x7a5a56,0.6);G.add(ol);S.orbits.push(ol);
+    addItem(S,{name:'TRAPPIST-1 '+p.n,obj:p.root,r:p.R*0.32,tag:'Exoplaneta rocós',
+      rows:[['Radi',fnum(p.R,2)+' radis terrestres'],['Massa','≈ '+fnum(p.M,2)+' masses terrestres'],['Període orbital',fnum(p.P,2)+' dies'],['Distància a l\'estrella',fnum(p.a,4)+' UA'],['Superfície','desconeguda (aspecte imaginari)']],
+      fact:p.fact,dist:Math.max(2.2,p.R*0.32*6),minDist:p.R*0.32*1.8,col:'rgb('+p.col.join(',')+')',pick:p.mesh});
+  });
+  S.toggle={label:'Òrbites',objs:S.orbits};
+  S.timed=true;S.speedV=3;
+  S.clockFn=function(){return 'Temps simulat: '+fnum(S.T,1)+' dies'};
+  S.update=function(dt,run){
+    if(run){S.T+=dt*daysPerSec;star.rotation.y+=dt*0.1}
+    TP.forEach(function(p){
+      var a=p.phase+TAU*S.T/p.P;
+      p.root.position.set(p.R0*Math.cos(a),0,-p.R0*Math.sin(a));
+      p.mesh.rotation.y=a+Math.PI/2; // rotació probablement sincrònica: sempre la mateixa cara cap a l'estrella
+    });
+  };
+  S.view={dist:34,phi:1.0,theta:0.8};S.maxDist=160;
+}
+
+/* =====================================================================
+   3) ESTRELLES PROPERES (posicions reals J2000; font: apèndix d'astronomia, OpenStax/Rice)
+   ===================================================================== */
+// [nom, distància (ly), tipus espectral, RA h, RA min, signe dec, dec °, dec ′, nota]
+var STARS=[
+ ['Proxima Centauri',4.2,'M5.5 V',14,29,-1,62,40,'L\'estrella més propera al Sol. Hi orbita com a mínim un planeta confirmat, Proxima b.'],
+ ['Alfa Centauri A+B',4.4,'G2 V + K2 IV',14,39,-1,60,50,'Parella d\'estrelles; l\'A és molt semblant al Sol. Amb Proxima formen un sistema triple.'],
+ ['Estrella de Barnard',6.0,'M4 V',17,57,1,4,42,'Té un dels moviments propis més grans de tot el cel.'],
+ ['Luhman 16',6.5,'L8 + T1',10,49,-1,53,19,'El sistema de nanes marrons més proper.'],
+ ['WISE 0855−0714',7.3,'Y2',8,55,-1,7,15,'Una de les nanes marrons més fredes conegudes.'],
+ ['Wolf 359',7.8,'M6 V',10,56,1,7,0,'Nana vermella molt tènue.'],
+ ['Lalande 21185',8.3,'M2 V',11,3,1,35,58,'Nana vermella visible amb uns prismàtics.'],
+ ['Sírius',8.6,'A1 V + nana blanca',6,45,-1,16,42,'L\'estrella més brillant del cel nocturn. Té una companya, Sírius B, que és una nana blanca.'],
+ ['Luyten 726-8 (UV Ceti)',8.7,'M5.5 V + M6 V',1,39,-1,17,57,'Parella de nanes vermelles.'],
+ ['Ross 154',9.7,'M3.5 V',18,49,-1,23,50,''],
+ ['Ross 248',10.3,'M5.5 V',23,41,1,44,10,''],
+ ['Èpsilon Eridani',10.5,'K2 V',3,32,-1,9,27,'Estrella taronja jove amb un disc de pols i, com a mínim, un planeta gegant detectat.'],
+ ['Lacaille 9352',10.7,'M0.5 V',23,5,-1,35,51,''],
+ ['Ross 128',10.9,'M4 V',11,47,1,0,48,''],
+ ['EZ Aquarii',11.3,'M5 V (sistema triple)',22,38,-1,15,17,''],
+ ['61 Cygni',11.4,'K5 V + K7 V',21,6,1,38,44,'Parella de nanes taronges; va ser la primera estrella de la qual es va mesurar la distància (1838).'],
+ ['Procyon',11.4,'F5 IV + nana blanca',7,39,1,5,13,'Una de les estrelles més brillants del cel, amb una nana blanca companya.'],
+ ['Sigma 2398',11.5,'M3 V + M3.5 V',18,42,1,59,37,''],
+ ['Groombridge 34',11.6,'M1.5 V + M3.5 V',0,18,1,44,1,''],
+ ['Èpsilon Indi',11.8,'K5 V (+ dues nanes marrons)',22,3,-1,56,46,'Estrella taronja amb dues nanes marrons companyes i un planeta gegant.'],
+ ['DX Cancri',11.8,'M6.5 V',8,29,1,26,46,''],
+ ['Tau Ceti',11.9,'G8.5 V',1,44,-1,15,56,'Estrella semblant al Sol, tot i que una mica més petita i freda.'],
+ ['Luyten 372-58',12.0,'M5 V',3,35,-1,44,30,''],
+ ['YZ Ceti',12.1,'M4.5 V',1,12,-1,16,59,''],
+ ['Estrella de Luyten',12.4,'M3.5 V',7,27,1,5,13,''],
+ ['Estrella de Teegarden',12.5,'M6 V',2,53,1,16,52,''],
+ ['SCR 1845−6357',12.6,'M8.5 V + T6',18,45,-1,63,57,''],
+ ['Estrella de Kapteyn',12.8,'M1 V',5,11,-1,45,1,''],
+ ['Lacaille 8760',12.9,'K7 V',21,17,-1,38,52,'']
+];
+function spClass(sp){
+  var c=sp.charAt(0);
+  if(/^(L|T|Y)/.test(sp))return {col:0xaa4672,size:0.9,txt:'Nana marró: massa petita per fusionar hidrogen, molt tènue.'};
+  if(c==='A')return {col:0xcad8ff,size:2.4,txt:''};
+  if(c==='F')return {col:0xf6f4ea,size:2.0,txt:''};
+  if(c==='G')return {col:0xffe9a0,size:1.9,txt:''};
+  if(c==='K')return {col:0xffbe6e,size:1.5,txt:'Nana taronja: una mica més freda i petita que el Sol.'};
+  return {col:0xff8258,size:1.1,txt:'Nana vermella: freda, petita i molt poc lluminosa.'};
+}
+function buildStars(S){
+  var G=S.group,K=3,grid=[];
+  addItem(S,{name:'Vista general',overview:true,tag:'Mapa 3D · fins a uns 13 anys llum',
+    rows:[['Sistemes mostrats',(STARS.length)+' + el Sol'],['Posicions','reals (J2000)'],['Mida dels punts','no és real']],
+    fact:'Cada punt és un sistema estel·lar; alguns són dobles o triples. La majoria són nanes vermelles tan tènues que no es poden veure a ull nu. Els anells marquen 5 i 10 anys llum, i les línies verticals uneixen cada estrella amb el pla de l\'equador celeste.',
+    dist:55,minDist:3,col:'#8fb0ff'});
+  // Sol
+  var sunG=new THREE.Group();G.add(sunG);
+  sunG.add(glowSprite(0xffd870,K*2.6));
+  var sp0=new THREE.Mesh(new THREE.SphereGeometry(K*0.5,12,8),HIDDEN);sunG.add(sp0);
+  addItem(S,{name:'Sol',obj:sunG,r:K*0.5,tag:'Estrella (G2 V)',rows:[['Distància','0'],['Tipus espectral','G2 V']],
+    fact:'El punt de partida del mapa: totes les distàncies són respecte al Sol.',dist:10,minDist:2,col:'#ffd870',pick:sp0});
+  STARS.forEach(function(s){
+    var d=s[1],pos=eq2v(s[3],s[4],s[5],s[6],s[7],d*K),c=spClass(s[2]);
+    var g=new THREE.Group();g.position.copy(pos);G.add(g);
+    g.add(glowSprite(c.col,K*c.size));
+    var pk=new THREE.Mesh(new THREE.SphereGeometry(K*0.45,10,8),HIDDEN);g.add(pk);
+    // línia vertical fins al pla equatorial
+    var ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(pos.x,0,pos.z),pos]),
+      new THREE.LineBasicMaterial({color:0x4a5a88,transparent:true,opacity:0.55}));
+    G.add(ln);grid.push(ln);
+    var dot=new THREE.Mesh(new THREE.SphereGeometry(0.12,6,4),new THREE.MeshBasicMaterial({color:0x4a5a88}));
+    dot.position.set(pos.x,0,pos.z);G.add(dot);grid.push(dot);
+    addItem(S,{name:s[0],obj:g,r:K*0.4,tag:'Sistema estel·lar',
+      rows:[['Distància',fnum(d,1)+' anys llum'],['La llum triga',fnum(d,1)+' anys'],['Tipus espectral',s[2]],['Coordenades',fmtRA(s[3],s[4])+' · '+fmtDec(s[5],s[6],s[7])]],
+      fact:s[8]||c.txt,dist:9,minDist:1.5,col:'#'+('000000'+c.col.toString(16)).slice(-6),pick:pk});
+  });
+  // anells de distància
+  [5,10].forEach(function(r){
+    var cr=circle(r*K,0x3b4a78,0.7);G.add(cr);grid.push(cr);
+    addExtraLabel(S,r+' anys llum',new THREE.Vector3(r*K,0,0));
+  });
+  var ax=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,-14*K,0),new THREE.Vector3(0,14*K,0)]),
+    new THREE.LineBasicMaterial({color:0x2a3558,transparent:true,opacity:0.6}));
+  G.add(ax);grid.push(ax);
+  addExtraLabel(S,'Nord celeste ↑',new THREE.Vector3(0,14*K,0));
+  S.toggle={label:'Quadrícula',objs:grid};
+  S.view={dist:55,phi:1.05,theta:0.7};S.maxDist=240;
+  S.center.set(0,0,0);
+}
+
+/* =====================================================================
+   4) VIA LÀCTIA (esquema basat en l'estructura coneguda, no una fotografia)
+   ===================================================================== */
+function dotTexture(){
+  var c=document.createElement('canvas');c.width=c.height=64;var g=c.getContext('2d');
+  var gr=g.createRadialGradient(32,32,0,32,32,32);
+  gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(0.4,'rgba(255,255,255,0.5)');gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c);
+}
+function gauss(){return (Math.random()+Math.random()+Math.random()+Math.random()-2)*0.8}
+function buildMilkyWay(S){
+  var G=S.group,N=70000,pos=new Float32Array(N*3),col=new Float32Array(N*3),i,k=0;
+  var RMAX=50,pitch=Math.tan(20*Math.PI/180);
+  function put(x,y,z,c,b){pos[k*3]=x;pos[k*3+1]=y;pos[k*3+2]=z;col[k*3]=c[0]*b;col[k*3+1]=c[1]*b;col[k*3+2]=c[2]*b;k++}
+  var yel=[1,0.82,0.5],blu=[0.62,0.74,1],pnk=[1,0.55,0.7],wh=[1,0.95,0.85];
+  // bulb / barra central
+  for(i=0;i<16000;i++){
+    var t=gauss()*8,w=gauss()*2.6,h=gauss()*1.8,ca=Math.cos(0.45),sa=Math.sin(0.45);
+    put(t*ca-w*sa,h,-(t*sa+w*ca),yel,0.55+Math.random()*0.4);
+  }
+  // disc suau
+  for(i=0;i<14000;i++){
+    var r=-Math.log(1-Math.random()*0.97)*14,a=Math.random()*TAU;
+    if(r>RMAX)continue;
+    put(r*Math.cos(a),gauss()*0.45,-r*Math.sin(a),wh,0.32+Math.random()*0.25);
+  }
+  // braços espirals (4, logarítmics)
+  for(i=0;i<52000&&k<N;i++){
+    var arm=i%4;
+    if((arm===1||arm===3)&&Math.random()<0.6)continue; // dos braços principals i dos de secundaris, més tènues
+    var rr=7*Math.exp(Math.random()*Math.log(RMAX/7)),th=Math.log(rr/7)/pitch+arm*Math.PI/2+0.45;
+    th+=gauss()*(0.16+rr*0.004);
+    var rad=rr+gauss()*1.2,y2=gauss()*0.35;
+    var hii=Math.random()<0.05;
+    put(rad*Math.cos(th),y2,-rad*Math.sin(th),hii?pnk:blu,0.4+Math.random()*0.55);
+  }
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos.subarray(0,k*3),3));
+  geo.setAttribute('color',new THREE.BufferAttribute(col.subarray(0,k*3),3));
+  var pts=new THREE.Points(geo,new THREE.PointsMaterial({size:0.55,map:dotTexture(),vertexColors:true,transparent:true,opacity:0.8,
+    blending:THREE.AdditiveBlending,depthWrite:false}));
+  G.add(pts);
+  G.add(glowSprite(0xffd58a,14));
+
+  var gc=new THREE.Group();G.add(gc);
+  var gcp=new THREE.Mesh(new THREE.SphereGeometry(2,10,8),HIDDEN);gc.add(gcp);
+  var sunG=new THREE.Group();
+  var sa2=-0.6;sunG.position.set(26*Math.cos(sa2),0,-26*Math.sin(sa2));G.add(sunG);
+  sunG.add(glowSprite(0xffe08a,4.5));
+  var sunp=new THREE.Mesh(new THREE.SphereGeometry(1.6,10,8),HIDDEN);sunG.add(sunp);
+
+  addItem(S,{name:'Vista general',overview:true,tag:'Via Làctia · esquema',
+    rows:[['Tipus','espiral barrada'],['Diàmetre','uns 100.000 anys llum'],['Estrelles','entre 100 i 400 mil milions'],['Gruix del disc','uns 1.000 anys llum']],
+    fact:'No podem fotografiar la nostra galàxia des de fora: això és una il·lustració feta a partir de la seva estructura coneguda (barra central i braços espirals). Les posicions fines dels braços són aproximades.',
+    dist:130,minDist:4,col:'#8fb0ff'});
+  addItem(S,{name:'Centre galàctic',obj:gc,r:2,tag:'Sagitari A*',
+    rows:[['Distància al Sol','uns 26.000 anys llum'],['Forat negre central','≈ 4 milions de masses solars']],
+    fact:'Al centre hi ha un forat negre supermassiu, Sagitari A*. El 2022 se\'n va obtenir la primera imatge, amb l\'Event Horizon Telescope.',
+    dist:30,minDist:3,col:'#ffd58a',pick:gcp});
+  addItem(S,{name:'Sol (posició aprox.)',obj:sunG,r:2,tag:'Estrella (G2 V)',
+    rows:[['Distància al centre','uns 26.000 anys llum'],['Volta a la galàxia','uns 230 milions d\'anys'],['Velocitat orbital','uns 230 km/s']],
+    fact:'El Sol és en un braç petit, entre braços grans. Des de la seva formació ha donat unes 20 voltes al centre de la galàxia.',
+    dist:18,minDist:2,col:'#ffe08a',pick:sunp});
+  S.view={dist:130,phi:0.75,theta:0.6};S.maxDist=320;
+  S.center.set(0,0,0);
+}
+
+/* =====================================================================
+   5) GALÀXIES PROPERES (posicions reals; escala radial logarítmica)
+   ===================================================================== */
+// [nom, tipus (text), forma de la icona, distància (Mly), RA h, RA min, signe, dec °, dec ′, mida de la icona, nota]
+var GAL=[
+ ['Gran Núvol de Magalhães','Galàxia irregular barrada (satèl·lit)','barred',0.16,5,24,-1,69,45,5,'La galàxia satèl·lit més gran de la Via Làctia; es veu a simple vista des de l\'hemisferi sud.'],
+ ['Petit Núvol de Magalhães','Galàxia irregular (satèl·lit)','irregular',0.2,0,53,-1,72,48,4,'Una altra galàxia satèl·lit de la Via Làctia, visible a simple vista des de l\'hemisferi sud.'],
+ ['Galàxia de Barnard (NGC 6822)','Galàxia irregular nana','irregular',1.6,19,45,-1,14,48,4,'Una galàxia petita del Grup Local.'],
+ ['Andròmeda (M31)','Galàxia espiral','spiralTilt',2.5,0,43,1,41,16,13,'La galàxia gran més propera. Es veu a simple vista des d\'un cel fosc i s\'acosta a la Via Làctia a uns 110 km/s. Té al voltant d\'un bilió d\'estrelles.'],
+ ['Galàxia del Triangle (M33)','Galàxia espiral','spiral',2.7,1,34,1,30,39,8,'El tercer membre més gran del Grup Local, després d\'Andròmeda i la Via Làctia.'],
+ ['NGC 253 (Escultor)','Galàxia espiral amb formació estel·lar intensa','edge',11,0,48,-1,25,17,9,'Galàxia amb formació d\'estrelles molt activa; la més brillant del Grup de l\'Escultor.'],
+ ['M81 (Bode)','Galàxia espiral','spiralTilt',12,9,56,1,69,4,9,'Espiral molt ben definida, acompanyada de M82.'],
+ ['M82 (Cigar)','Galàxia amb formació estel·lar intensa','edge',12,9,56,1,69,41,8,'Forma estrelles a un ritme molt alt, en part pel seu pas a prop de M81.'],
+ ['Centaurus A (NGC 5128)','Galàxia el·líptica amb banda de pols','dust',13,13,25,-1,43,1,11,'Una banda de pols travessa la galàxia, i el seu forat negre central és molt actiu.'],
+ ['M83 (Molinet del Sud)','Galàxia espiral barrada','barred',15,13,37,-1,29,52,10,'Espiral barrada on s\'han observat diverses supernoves.'],
+ ['M101 (Molinet)','Galàxia espiral','spiral',21,14,3,1,54,21,13,'Espiral vista de cara, més gran que la Via Làctia.'],
+ ['M104 (Sombrero)','Galàxia espiral vista de perfil','edgeDust',29,12,40,-1,11,37,11,'Té un gran bulb central i una banda fosca de pols ben visible.'],
+ ['M51 (Remolí)','Galàxia espiral en interacció','spiral',30,13,30,1,47,12,11,'Està interaccionant amb una galàxia companya més petita, NGC 5195.'],
+ ['M87','Galàxia el·líptica gegant','elliptical',53,12,31,1,12,23,13,'Dins del cúmul de la Verge. El 2019 se\'n va fotografiar l\'ombra del forat negre central.']
+];
+function galTex(type){
+  var s=192,c=document.createElement('canvas');c.width=c.height=s;var g=c.getContext('2d');
+  g.globalCompositeOperation='lighter';
+  var cx=s/2,cy=s/2,i;
+  function blob(x,y,r,col,a){var gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,'rgba('+col+','+a+')');gr.addColorStop(1,'rgba('+col+',0)');g.fillStyle=gr;g.fillRect(x-r,y-r,2*r,2*r)}
+  function arms(n,tilt,rot,spread,turns){
+    for(var arm=0;arm<n;arm++)for(i=0;i<300;i++){
+      var t=i/300,r=(0.1+0.88*t)*s*0.46,a=arm*TAU/n+t*turns+(Math.random()-0.5)*spread;
+      var x=r*Math.cos(a),y=r*Math.sin(a)*tilt,cr=Math.cos(rot),sr=Math.sin(rot);
+      blob(cx+x*cr-y*sr,cy+x*sr+y*cr,3+Math.random()*7,'165,195,255',0.1+Math.random()*0.08);
+    }
+  }
+  function core(r,a,tilt){blob(cx,cy,r,'255,226,170',a);}
+  switch(type){
+    case 'spiral':arms(2,1,0,0.45,4.8);blob(cx,cy,s*0.3,'255,215,150',0.35);core(s*0.12,0.95,1);break;
+    case 'spiralTilt':arms(2,0.42,-0.5,0.4,4.6);blob(cx,cy,s*0.26,'255,215,150',0.45);core(s*0.11,0.95,1);break;
+    case 'barred':
+      for(i=0;i<30;i++){var u=(i/29-0.5)*s*0.44;blob(cx+u*0.9,cy+u*0.4,s*0.07,'255,215,150',0.2)}
+      arms(2,0.8,0.4,0.5,3.8);core(s*0.12,0.8,1);break;
+    case 'edge':
+      for(i=0;i<60;i++){var e=(i/59-0.5)*s*0.88;blob(cx+e,cy+(Math.random()-0.5)*4,s*0.1,'200,215,255',0.18)}
+      blob(cx,cy,s*0.2,'255,215,150',0.5);break;
+    case 'edgeDust':
+      for(i=0;i<60;i++){var e2=(i/59-0.5)*s*0.9;blob(cx+e2,cy,s*0.12,'255,230,190',0.17)}
+      blob(cx,cy,s*0.3,'255,225,170',0.55);
+      g.globalCompositeOperation='source-over';g.fillStyle='rgba(8,8,12,0.85)';g.fillRect(cx-s*0.46,cy+1,s*0.92,4);break;
+    case 'dust':
+      blob(cx,cy,s*0.46,'255,215,160',0.5);blob(cx,cy,s*0.22,'255,235,200',0.6);
+      g.globalCompositeOperation='source-over';g.save();g.translate(cx,cy);g.rotate(-0.35);g.fillStyle='rgba(8,8,12,0.8)';g.fillRect(-s*0.4,-3,s*0.8,7);g.restore();break;
+    case 'elliptical':blob(cx,cy,s*0.48,'255,225,175',0.55);blob(cx,cy,s*0.22,'255,236,200',0.7);break;
+    default: // irregular
+      for(i=0;i<26;i++){var a2=Math.random()*TAU,r2=Math.random()*s*0.3;blob(cx+r2*Math.cos(a2),cy+r2*Math.sin(a2)*0.8,6+Math.random()*16,'190,210,255',0.18)}
+      blob(cx,cy,s*0.18,'255,230,190',0.3);
+  }
+  return new THREE.CanvasTexture(c);
+}
+function buildGalaxies(S){
+  var G=S.group,grid=[];
+  function rd(dMly){return 30*Math.log(1+dMly/0.2)/Math.LN10}
+  addItem(S,{name:'Vista general',overview:true,tag:'Mapa de galàxies properes',
+    rows:[['Galàxies mostrades',(GAL.length+1)+' (inclosa la Via Làctia)'],['Abast','fins a uns 53 milions d\'anys llum'],['Escala','radial logarítmica; direccions reals']],
+    fact:'Les direccions són les reals i la distància està comprimida amb una escala logarítmica, perquè les properes i les llunyanes hi càpiguen. Les icones són il·lustratives: indiquen el tipus de galàxia, no la seva forma o orientació exactes.',
+    dist:120,minDist:5,col:'#8fb0ff'});
+  // Via Làctia al centre
+  var mw=new THREE.Group();G.add(mw);
+  var mws=new THREE.Sprite(new THREE.SpriteMaterial({map:galTex('barred'),blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}));
+  mws.scale.set(9,9,1);mw.add(mws);
+  var mwp=new THREE.Mesh(new THREE.SphereGeometry(3.5,10,8),HIDDEN);mw.add(mwp);
+  addItem(S,{name:'Via Làctia',obj:mw,r:5,tag:'Galàxia espiral barrada · la nostra',
+    rows:[['Diàmetre','uns 100.000 anys llum'],['Estrelles','100–400 mil milions'],['Grup','Grup Local']],
+    fact:'La nostra galàxia, al centre d\'aquest mapa. Forma part del Grup Local, juntament amb Andròmeda i el Triangle.',
+    dist:18,minDist:4,col:'#cbd8ff',pick:mwp});
+  GAL.forEach(function(g){
+    var p=eq2v(g[4],g[5],g[6],g[7],g[8],1).normalize().multiplyScalar(rd(g[3]));
+    var o=new THREE.Group();o.position.copy(p);G.add(o);
+    var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:galTex(g[2]),blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}));
+    sp.scale.set(g[9],g[9],1);o.add(sp);
+    var pk=new THREE.Mesh(new THREE.SphereGeometry(g[9]*0.45,10,8),HIDDEN);o.add(pk);
+    var ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(p.x,0,p.z),p]),
+      new THREE.LineBasicMaterial({color:0x3b4a78,transparent:true,opacity:0.5}));
+    G.add(ln);grid.push(ln);
+    var dm=g[3]<1?fnum(g[3]*1000,0)+' mil anys llum':(g[3]>=10?'uns '+Math.round(g[3]):fnum(g[3],1))+' milions d\'anys llum';
+    addItem(S,{name:g[0],obj:o,r:g[9]*0.55,tag:g[1],
+      rows:[['Distància',dm],['La llum triga',g[3]<1?'uns '+fnum(g[3]*1000,0)+' mil anys':(g[3]>=10?'uns '+Math.round(g[3]):fnum(g[3],1))+' milions d\'anys'],['Coordenades',fmtRA(g[4],g[5])+' · '+fmtDec(g[6],g[7],g[8])]],
+      fact:g[10],dist:g[9]*2.6,minDist:g[9]*0.8,col:'#cbd8ff',pick:pk});
+  });
+  [[1,'1 milió d\'anys llum'],[10,'10 milions d\'anys llum'],[50,'50 milions d\'anys llum']].forEach(function(r){
+    var cr=circle(rd(r[0]),0x3b4a78,0.6,256);G.add(cr);grid.push(cr);
+    addExtraLabel(S,r[1],new THREE.Vector3(rd(r[0]),0,0));
+  });
+  S.toggle={label:'Quadrícula',objs:grid};
+  S.view={dist:120,phi:1.05,theta:0.7};S.maxDist=420;
+}
+
+/* =====================================================================
+   Construcció, escales i bucle
+   ===================================================================== */
+/* =====================================================================
+   6) FORATS NEGRES (il·lustració artística amb dades reals)
+   ===================================================================== */
+function buildBH(S){
+  var G=S.group,Rh=6;
+  var core=new THREE.Group();G.add(core);
+  core.add(new THREE.Mesh(new THREE.SphereGeometry(Rh,48,32),new THREE.MeshBasicMaterial({color:0x000000})));
+  var halo=glowSprite(0xff8a30,Rh*8);halo.material.opacity=0.55;core.add(halo);
+
+  // Disc d'acreció: textura (radi × angle) periòdica en l'angle, perquè giri
+  function discTex(){
+    var N=256,c=document.createElement('canvas');c.width=c.height=N;var g=c.getContext('2d'),im=g.createImageData(N,N),d=im.data;
+    for(var y=0;y<N;y++)for(var x=0;x<N;x++){
+      var u=x/(N-1),v=y/N,T=Math.pow(1-u,1.5),TAU2=Math.PI*2;
+      var st=0.5+0.5*(0.5*Math.sin(TAU2*(3*v+u*7))+0.3*Math.sin(TAU2*(7*v-u*11)+1.3)+0.2*Math.sin(TAU2*(13*v+u*3)));
+      var edge=Math.min(1,u/0.06)*Math.min(1,(1-u)/0.3);
+      var b=Math.max(0,Math.min(1,(0.3+0.7*T)*edge*(0.6+0.4*st)));
+      var i=(y*N+x)*4;
+      d[i]=Math.min(255,120+200*Math.pow(T,0.6));d[i+1]=Math.min(255,30+230*Math.pow(T,1.1));d[i+2]=Math.min(255,10+190*Math.pow(T,2.2));d[i+3]=b*255;
+    }
+    g.putImageData(im,0,0);
+    var t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;
+  }
+  var rin=Rh*1.3,rout=Rh*3.4;
+  var rg=new THREE.RingGeometry(rin,rout,192,1),pos=rg.attributes.position,uv=rg.attributes.uv,col=new Float32Array(pos.count*3);
+  for(var k=0;k<pos.count;k++){
+    var px=pos.getX(k),py=pos.getY(k),r=Math.sqrt(px*px+py*py),ph=Math.atan2(py,px);
+    uv.setXY(k,(r-rin)/(rout-rin),ph/(Math.PI*2)+0.5);
+    var f=0.4+0.6*(0.5+0.5*Math.cos(ph-0.6));          // un costat és més brillant (efecte Doppler)
+    col[k*3]=col[k*3+1]=col[k*3+2]=f;
+  }
+  rg.setAttribute('color',new THREE.BufferAttribute(col,3));
+  var dtex=discTex();
+  var disc=new THREE.Mesh(rg,new THREE.MeshBasicMaterial({map:dtex,vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  disc.rotation.x=-Math.PI/2+0.16;core.add(disc);
+
+  // Anell de llum doblegada (sempre de cara a la càmera)
+  var lc=document.createElement('canvas');lc.width=lc.height=256;var lg=lc.getContext('2d');
+  var gr=lg.createRadialGradient(128,128,0,128,128,128);
+  gr.addColorStop(0,'rgba(255,200,120,0)');gr.addColorStop(0.68,'rgba(255,200,120,0)');gr.addColorStop(0.74,'rgba(255,210,140,0.95)');
+  gr.addColorStop(0.82,'rgba(255,150,60,0.35)');gr.addColorStop(1,'rgba(255,120,40,0)');
+  lg.fillStyle=gr;lg.fillRect(0,0,256,256);
+  var lens=new THREE.Mesh(new THREE.PlaneGeometry(Rh*2.9,Rh*2.9),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(lc),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+  core.add(lens);
+
+  // Raigs (només M87*)
+  var jets=new THREE.Group();
+  [1,-1].forEach(function(sg){
+    var cg=new THREE.ConeGeometry(2.4,34,24,1,true);if(sg<0)cg.rotateX(Math.PI);cg.translate(0,sg*(17+Rh*0.7),0);
+    jets.add(new THREE.Mesh(cg,new THREE.MeshBasicMaterial({color:0x7fb0ff,transparent:true,opacity:0.22,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide})));
+  });
+  jets.visible=false;core.add(jets);
+
+  // Òrbites de referència (Sagitari A*): mateixa escala que l'horitzó (0,085 UA de radi)
+  var refs=new THREE.Group();refs.visible=false;G.add(refs);
+  var RS_SGR=0.0853;
+  [['Òrbita de Mercuri',0.387,0x7d89b0],['Òrbita de la Terra',1.0,0x5f9fd8]].forEach(function(o){
+    var R=Rh*o[1]/RS_SGR;refs.add(circle(R,o[2],0.7,256));
+    var ex={el:mkLabel(o[0],'lbl-dim'),obj:{p:new THREE.Vector3(R,0,0)},vis:function(){return refs.visible}};
+    S.extra.push(ex);
+  });
+
+  var IMG=['Imatge','Il·lustració artística'];
+  function bh(name,tag,rows,fact,dist){
+    addItem(S,{name:name,obj:core,r:Rh,tag:tag,rows:rows.concat([IMG]),fact:fact,dist:dist,minDist:14,col:'#ff9a40',label:false});
+  }
+  bh('Sagitari A*','Forat negre supermassiu · centre de la Via Làctia',
+    [['Massa','4,3 milions de Sols'],['Distància','uns 26.700 anys llum'],['Radi de l\'horitzó','12,7 milions de km (0,085 UA)'],['Comparació','radi 18 cops el del Sol']],
+    'Els cercles són les òrbites de Mercuri i de la Terra, a la mateixa escala que l\'horitzó. Se\'n va deduir la massa seguint les estrelles que l\'envolten, i l\'Event Horizon Telescope en va publicar la imatge el 2022.',64);
+  bh('M87*','Forat negre supermassiu · galàxia M87',
+    [['Massa','6.500 milions de Sols'],['Distància','uns 53,5 milions d\'anys llum'],['Radi de l\'horitzó','19.000 milions de km (≈ 128 UA)'],['Comparació','diàmetre ≈ 4 cops l\'òrbita de Neptú']],
+    'Va ser el primer forat negre fotografiat (Event Horizon Telescope, 2019). Llança un raig de matèria que s\'estén milers d\'anys llum.',44);
+  bh('Cygnus X-1','Forat negre estel·lar · font de raigs X',
+    [['Massa','21 Sols'],['Distància','uns 7.200 anys llum'],['Radi de l\'horitzó','63 km'],['Comparació','cabria en una àrea metropolitana']],
+    'Va ser un dels primers cossos acceptats com a forat negre. Absorbeix gas d\'una estrella supergegant blava companya.',44);
+  bh('Gaia BH1','Forat negre estel·lar · en un sistema binari',
+    [['Massa','9,6 Sols'],['Distància','uns 1.560 anys llum'],['Radi de l\'horitzó','28 km'],['Comparació','cabria dins d\'una ciutat']],
+    'Descobert el 2022 en veure com bambolleja una estrella semblant al Sol que l\'orbita. No emet raigs X: només el delata la seva gravetat.',44);
+  bh('Un Sol negre','Hipòtesi: i si el Sol fos un forat negre?',
+    [['Massa','1 Sol'],['Radi de l\'horitzó','2,95 km'],['Per a la Terra','8,9 mm de radi']],
+    'Els planetes continuarien orbitant igual, perquè des de lluny la gravetat no canvia, però en la foscor i el fred. El Sol no esdevindrà mai un forat negre: no té prou massa.',44);
+
+  S.onFocus=function(it){
+    refs.visible=(it.name==='Sagitari A*');
+    jets.visible=(it.name==='M87*');
+  };
+  S.update=function(dt){
+    lens.quaternion.copy(camera.quaternion);
+    if(!reduce)dtex.offset.y-=dt*0.05;
+  };
+}
+
+function build(){
+  host=document.getElementById('app');labelsEl=document.getElementById('labels');
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  host.appendChild(renderer.domElement);
+  scene=new THREE.Scene();scene.background=new THREE.Color(0x03040a);
+  camera=new THREE.PerspectiveCamera(50,1,0.05,3000);
+  GLOW=glowTexture();
+
+  var sp=new Float32Array(3*3500);
+  for(var i=0;i<3500;i++){
+    var u=Math.random()*2-1,a=Math.random()*TAU,s=Math.sqrt(1-u*u),R=1500+Math.random()*400;
+    sp[i*3]=R*s*Math.cos(a);sp[i*3+1]=R*u;sp[i*3+2]=R*s*Math.sin(a);
+  }
+  var sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
+  scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:1.4,sizeAttenuation:false,transparent:true,opacity:0.85})));
+
+  var sol=makeScene('solar','Sistema solar'),tr=makeScene('trappist','TRAPPIST-1'),
+      st=makeScene('stars','Estrelles properes'),mw=makeScene('mw','Via Làctia'),ga=makeScene('gal','Galàxies'),bh=makeScene('bh','Forats negres');
+  sol.build=function(){buildSolar(sol)};tr.build=function(){buildTrappist(tr)};
+  st.build=function(){buildStars(st)};mw.build=function(){buildMilkyWay(mw)};ga.build=function(){buildGalaxies(ga)};bh.build=function(){buildBH(bh)};
+  bh.view={dist:64,phi:1.3,theta:0.5};bh.maxDist=150;
+  sol.view={dist:125,phi:1.0,theta:0.8};sol.maxDist=320;
+
+  setupUI();setupInput();
+  addEventListener('resize',resize);resize();
+  showScene(sol);
+  applyHash();
+  addEventListener('hashchange',function(){if(location.hash.replace(/^#/,'')!==hashNow())applyHash()});
+  document.getElementById('load').style.display='none';
+  if(reduce)setPaused(true);
+  var clock=new THREE.Clock();
+  (function loop(){
+    requestAnimationFrame(loop);
+    update(Math.min(clock.getDelta(),0.1));
+    renderer.render(scene,camera);
+    placeLabels();
+  })();
+}
+
+function showScene(S){
+  scenes.forEach(function(x){
+    x.group.visible=(x===S);
+    x.items.concat(x.extra).forEach(function(it){if(it.el)it.el.style.display='none'});
+  });
+  cur=S;
+  if(!S.built){S.build();S.built=true}
+  theta=S.view.theta;phi=S.view.phi;dist=S.view.dist;camTarget.set(0,0,0);
+  // controls adaptats a l'escala
+  var tb=document.getElementById('timeBox'),pb=document.getElementById('pause'),ob=document.getElementById('orb');
+  tb.style.display=S.timed?'block':'none';pb.style.display=S.timed?'inline-block':'none';
+  document.getElementById('clock').style.display=S.timed?'block':'none';
+  ob.style.display=S.toggle?'inline-block':'none';
+  stopTour();
+  var solar=S.id==='solar';
+  document.getElementById('dateBox').style.display=solar?'block':'none';
+  document.getElementById('sbtns').style.display=solar?'flex':'none';
+  document.getElementById('lbox').style.display=(solar&&S.light&&S.light.shown)?'block':'none';
+  ['cmpbtn','qzbtn'].forEach(function(id){document.getElementById(id).style.display=solar?'':'none'});
+  document.getElementById('prog').style.display=solar?'block':'none';
+  closeCmp();closeQuiz();
+  if(S.toggle){ob.textContent=S.toggle.label;ob.classList.add('on');S.toggle.on=true;S.toggle.objs.forEach(function(o){o.visible=true})}
+  if(S.timed){
+    var sp=document.getElementById('speed');sp.value=S.speedV;applySpeed();
+  }
+  // pestanyes i botons
+  [].forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.id===S.id)});
+  var ch=document.getElementById('chips');ch.innerHTML='';
+  S.items.forEach(function(it){
+    var b=document.createElement('button');b.dataset.i=it.idx;
+    if(it.col){var d=document.createElement('span');d.className='dot';d.style.background=it.col;b.appendChild(d)}
+    b.dataset.n=it.name;if(it.fx&&seen[it.name])b.classList.add('seen');
+    b.appendChild(document.createTextNode(it.name));b.onclick=function(){focus(it.idx)};ch.appendChild(b);
+  });
+  focus(0,true);
+  updateProg();
+  if(S.clockFn)updateClock();
+}
+
+function focus(i,instant,fromTour){
+  if(touring&&!fromTour)stopTour();
+  sel=i;var it=cur.items[i];
+  trans.from.copy(camTarget);trans.fd=dist;trans.gd=it.dist;minDist=it.minDist||2;
+  trans.t=instant?1:0;
+  if(instant)dist=trans.gd;
+  if(it.overview){phi=cur.view.phi}
+  showInfo(it);
+  if(cur.onFocus)cur.onFocus(it);
+  if(it.fx)markSeen(it.name);
+  if(it.fx&&!fromTour)openFitxa(it);else closeFitxa();
+  updateHash();
+  [].forEach.call(document.querySelectorAll('#chips button'),function(b){b.classList.toggle('on',+b.dataset.i===i)});
+}
+function showInfo(it){
+  var n=document.getElementById('iname'),tg=document.getElementById('itag'),d=document.getElementById('idata'),f=document.getElementById('ifact');
+  n.textContent=it.name;tg.textContent=it.tag||'';f.textContent=it.fact||'';
+  d.innerHTML='';
+  (it.rows||[]).forEach(function(r){var a=document.createElement('dt'),b=document.createElement('dd');a.textContent=r[0];b.textContent=r[1];d.appendChild(a);d.appendChild(b)});
+}
+
+function update(dt){
+  if(touring&&tAuto){
+    tTimer+=dt;
+    document.getElementById('tbar').style.width=Math.min(100,tTimer/TDUR*100).toFixed(1)+'%';
+    if(tTimer>=TDUR){
+      if(tIdx<TOUR.length-1)tourGo(tIdx+1);
+      else{tAuto=false;syncAuto();document.getElementById('tbar').style.width='100%'}
+    }
+  }
+  var run=!paused&&cur.timed;
+  cur.update&&cur.update(dt,run);
+  if(run&&cur.clockFn)updateClock();
+  var it=cur.items[sel],goal=(it&&it.obj)?it.obj.position:cur.center;
+  if(trans.t<1){
+    trans.t=Math.min(1,trans.t+dt/0.9);
+    var e=sm(trans.t);
+    camTarget.copy(trans.from).lerp(goal,e);
+    dist=L(trans.fd,trans.gd,e);
+  }else camTarget.copy(goal);
+  camera.position.set(
+    camTarget.x+dist*Math.sin(phi)*Math.sin(theta),
+    camTarget.y+dist*Math.cos(phi),
+    camTarget.z+dist*Math.sin(phi)*Math.cos(theta));
+  camera.lookAt(camTarget);
+}
+
+var _v=new THREE.Vector3();
+function placeLabels(){
+  var w=host.clientWidth,h=host.clientHeight;
+  function put(el,x,y,z,off){
+    _v.set(x,y+off,z).project(camera);
+    var vis=showLabels&&_v.z<1&&_v.z>-1;
+    el.style.display=vis?'block':'none';
+    if(vis)el.style.transform='translate('+((_v.x*0.5+0.5)*w).toFixed(1)+'px,'+((-_v.y*0.5+0.5)*h).toFixed(1)+'px) translate(-50%,-100%)';
+  }
+  cur.items.forEach(function(it){
+    if(!it.el)return;var p=it.obj.position;put(it.el,p.x,p.y,p.z,(it.r||0)*1.15);
+  });
+  cur.extra.forEach(function(e){
+    if(e.vis&&!e.vis()){e.el.style.display='none';return}
+    var p=e.obj.p;put(e.el,p.x,p.y,p.z,0)});
+}
+
+/* ---------- Interfície ---------- */
+function fmtSpeed(){
+  var d=daysPerSec;
+  return d<10?fnum(d,1)+' dies/s':d<365?Math.round(d)+' dies/s':fnum(d/365.25,1)+' anys/s';
+}
+function applySpeed(){
+  var sp=document.getElementById('speed');
+  daysPerSec=0.5*Math.pow(730,sp.value/100);
+  document.getElementById('spd').textContent=fmtSpeed();
+  if(cur)cur.speedV=+sp.value;
+}
+function updateClock(){document.getElementById('clock').textContent=cur.clockFn()}
+function setPaused(v){paused=v;var b=document.getElementById('pause');b.textContent=v?'Reprèn':'Pausa';b.classList.toggle('on',v)}
+function setupUI(){
+  var tabs=document.getElementById('tabs');
+  scenes.forEach(function(S){
+    var b=document.createElement('button');b.dataset.id=S.id;b.textContent=S.tab;
+    b.onclick=function(){showScene(S)};tabs.appendChild(b);
+  });
+  document.getElementById('speed').oninput=applySpeed;
+  document.getElementById('pause').onclick=function(){setPaused(!paused)};
+  var ob=document.getElementById('orb'),lb=document.getElementById('lab');
+  ob.onclick=function(){
+    var t=cur.toggle;if(!t)return;t.on=!t.on;ob.classList.toggle('on',t.on);t.objs.forEach(function(o){o.visible=t.on});
+  };
+  lb.onclick=function(){showLabels=!showLabels;lb.classList.toggle('on',showLabels)};
+  var ds=document.getElementById('dsel');
+  ds.onchange=function(){
+    if(cur.jd===undefined||!ds.value)return;
+    var q=ds.value.split('-');
+    cur.jd=Date.UTC(+q[0],+q[1]-1,+q[2],12)/86400000+2440587.5;updateClock();updateHash();
+  };
+  document.getElementById('today').onclick=function(){if(cur.jd===undefined)return;cur.jd=nowJD();updateClock();updateHash()};
+  document.getElementById('lightbtn').onclick=function(){if(cur.launchLight){stopTour();cur.launchLight()}};
+  document.getElementById('tourbtn').onclick=function(){if(touring)stopTour();else startTour()};
+  document.getElementById('tprev').onclick=function(){tAuto=false;syncAuto();tourGo(tIdx-1)};
+  document.getElementById('tnext').onclick=function(){
+    if(tIdx>=TOUR.length-1){tAuto=!reduce;syncAuto();tourGo(0)}else{tAuto=false;syncAuto();tourGo(tIdx+1)}
+  };
+  document.getElementById('tauto').onclick=function(){tAuto=!tAuto;tTimer=0;syncAuto()};
+  document.getElementById('tfx').onclick=function(){tAuto=false;syncAuto();var it=cur.items[sel];if(it&&it.fx)openFitxa(it)};
+  document.getElementById('tstop').onclick=stopTour;
+  document.getElementById('cmpbtn').onclick=openCmp;
+  document.getElementById('qzbtn').onclick=startQuiz;
+  document.getElementById('lnk').onclick=function(){
+    var box=document.getElementById('lkbox'),inp=document.getElementById('lkin'),b=document.getElementById('lnk');
+    box.style.display='block';inp.value=linkUrl();inp.focus();inp.select();
+    try{navigator.clipboard.writeText(inp.value).then(function(){b.textContent='Copiat ✓';setTimeout(function(){b.textContent='Enllaç'},1500)},function(){})}catch(e){}
+  };
+}
+
+
+/* ---------- Progrés d'exploració (localStorage amb tolerància a errors) ---------- */
+var seen={};
+try{JSON.parse(localStorage.getItem('planetari.seen')||'[]').forEach(function(n){seen[n]=1})}catch(e){}
+function seenKeys(){return Object.keys(seen)}
+function markSeen(name){
+  if(seen[name])return;
+  seen[name]=1;
+  try{localStorage.setItem('planetari.seen',JSON.stringify(seenKeys()))}catch(e){}
+  [].forEach.call(document.querySelectorAll('#chips button'),function(b){if(b.dataset.n===name)b.classList.add('seen')});
+  updateProg();
+}
+function updateProg(){
+  var el=document.getElementById('prog');if(!cur||!el)return;
+  var tot=0,got=0;
+  cur.items.forEach(function(it){if(it.fx){tot++;if(seen[it.name])got++}});
+  el.textContent=tot?'Explorats: '+got+' de '+tot+(got===tot?' ✓':''):'';
+}
+
+/* ---------- Enllaços directes (#escena/cos?d=data) ---------- */
+function slug(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
+function hashNow(){
+  if(!cur)return '';
+  var h=cur.id,it=cur.items[sel];
+  if(it&&sel>0)h+='/'+slug(it.name);
+  if(cur.jd!==undefined&&Math.abs(cur.jd-nowJD())>0.75&&cur.jd<=JD2050)h+='?d='+isoDate(cur.jd);
+  return h;
+}
+function updateHash(){
+  try{history.replaceState(null,'','#'+hashNow())}catch(e){}
+  var lb=document.getElementById('lkbox'),li=document.getElementById('lkin');if(lb&&li&&lb.style.display==='block')li.value=linkUrl();
+}
+function linkUrl(){var b=location.href.split('#')[0];return b+'#'+hashNow()}
+function applyHash(){
+  var raw=(location.hash||'').replace(/^#/,'');if(!raw)return false;
+  var q=raw.split('?'),path=q[0].split('/'),S=null;
+  scenes.forEach(function(x){if(x.id===path[0])S=x});
+  if(!S)return false;
+  if(cur!==S)showScene(S);
+  if(path[1]){
+    for(var i=0;i<S.items.length;i++)if(slug(S.items[i].name)===path[1]){focus(i,true);break}
+  }
+  var m=/(?:^|&)d=(\d{4})-(\d{2})-(\d{2})/.exec(q[1]||'');
+  if(m&&S.jd!==undefined){S.jd=Date.UTC(+m[1],+m[2]-1,+m[3],12)/86400000+2440587.5;updateClock()}
+  return true;
+}
+
+/* ---------- Comparador ---------- */
+var CMPROWS=[['Tipus',null],['Diàmetre','Diàmetre'],['Massa','Massa'],['Gravetat','Gravetat'],['Distància al Sol','Distància al Sol'],['Any','Any'],['Rotació','Rotació'],['Temperatura','Temperatura']];
+function fxVal(f,pref){
+  var all=[].concat(f.phys||[],f.orb||[],f.atm||[]);
+  for(var i=0;i<all.length;i++)if(all[i][0].indexOf(pref)===0)return all[i][1];
+  return '—';
+}
+function cmpNames(){return Object.keys(FX)}
+function itemColor(n){var c='#8fb0ff';scenes[0].items.forEach(function(it){if(it.name===n&&it.col)c=it.col});return c}
+function renderCmp(a,b){
+  var P_=document.getElementById('cmpP'),ns=cmpNames(),fa=FX[a],fb=FX[b];
+  function sel(id,v){return '<select id="'+id+'" aria-label="Cos '+id.slice(-1).toUpperCase()+'">'+ns.map(function(n){return '<option'+(n===v?' selected':'')+'>'+n+'</option>'}).join('')+'</select>'}
+  var h='<button class="close mclose" id="cmpx" aria-label="Tanca el comparador">✕</button><h2>Compara dos cossos</h2>';
+  h+='<div class="row" style="margin-top:8px">'+sel('cmpA',a)+'<span class="mut" style="align-self:center">i</span>'+sel('cmpB',b)+'</div>';
+  var mx=Math.max(fa.dk||0,fb.dk||0);
+  function disc(n,f){
+    if(!f.dk)return '<div class="mut" style="text-align:center">sense diàmetre fix</div>';
+    var px=Math.max(3,f.dk/mx*118);
+    return '<div class="disc" style="width:'+px.toFixed(1)+'px;height:'+px.toFixed(1)+'px;background:radial-gradient(circle at 35% 30%,#fff8,'+itemColor(n)+' 55%,#000a)"></div>';
+  }
+  h+='<div class="cdisc">'+disc(a,fa)+disc(b,fb)+'</div>';
+  if(fa.dk&&fb.dk){
+    var big=fa.dk>=fb.dk?a:b,sm=fa.dk>=fb.dk?b:a,r=Math.max(fa.dk,fb.dk)/Math.min(fa.dk,fb.dk);
+    h+='<p class="mut" style="text-align:center;margin:8px 0 0">'+(a===b?'Són el mateix cos.':big+' és '+fnum(r,r<10?1:0)+' vegades més ample que '+(sm==='Terra'?'la Terra':sm)+'.')+'</p>';
+  }
+  h+='<div class="cmpg"><div></div><div><b>'+a+'</b></div><div><b>'+b+'</b></div>';
+  CMPROWS.forEach(function(r){
+    h+='<div class="l">'+r[0]+'</div><div>'+(r[1]?fxVal(fa,r[1]):fa.kind)+'</div><div>'+(r[1]?fxVal(fb,r[1]):fb.kind)+'</div>';
+  });
+  h+='</div><div class="fitxa-note">Dades de les fitxes. Les gravetats de gegants són a l\'altura d\'1 bar.</div>';
+  P_.innerHTML=h;
+  document.getElementById('cmpA').onchange=function(){renderCmp(this.value,b)};
+  document.getElementById('cmpB').onchange=function(){renderCmp(a,this.value)};
+  document.getElementById('cmpx').onclick=closeCmp;
+}
+function openCmp(){
+  closeQuiz();if(touring)stopTour();
+  var it=cur.items[sel],a=(it&&it.fx&&it.name!=='Terra')?it.name:'Terra',b=(a==='Terra')?'Júpiter':'Terra';
+  if(it&&it.fx&&it.name==='Terra'){a='Terra';b='Mart'}
+  renderCmp(a,b);document.getElementById('cmpP').style.display='block';
+}
+function closeCmp(){document.getElementById('cmpP').style.display='none'}
+
+/* ---------- Quiz ---------- */
+var QZ=[
+ {q:'Quin és el planeta més gran del sistema solar?',o:['Júpiter','Saturn','Neptú','La Terra'],x:'Júpiter fa uns 139.820 km de diàmetre, gairebé 11 cops la Terra.'},
+ {q:'Quin planeta és el més calent, amb uns 464 °C?',o:['Venus','Mercuri','Mart','Júpiter'],x:'L\'efecte hivernacle del seu diòxid de carboni el fa més calent que Mercuri, tot i ser més lluny del Sol.'},
+ {q:'Quant dura un any a Mercuri?',o:['88 dies','225 dies','365 dies','176 dies'],x:'Mercuri triga 88 dies terrestres a fer una volta al Sol. Els 176 dies són la durada del seu dia solar.'},
+ {q:'Quin planeta orbita «de costat», amb l\'eix inclinat gairebé 98°?',o:['Urà','Neptú','Saturn','Mart'],x:'Urà gira estirat sobre la seva òrbita.'},
+ {q:'A quin planeta hi ha l\'Olympus Mons, el volcà més alt conegut?',o:['Mart','Venus','La Terra','Mercuri'],x:'Fa uns 22 km d\'alçada.'},
+ {q:'Quant triga la llum del Sol a arribar a la Terra?',o:['Uns 8 minuts','Uns 8 segons','Unes 8 hores','Uns 8 dies'],x:'1 UA són uns 499 s, és a dir, uns 8 min 19 s.'},
+ {q:'Quin planeta és menys dens que l\'aigua?',o:['Saturn','Júpiter','Neptú','Mart'],x:'Saturn té una densitat de 0,69 g/cm³.'},
+ {q:'Quin planeta té els vents més ràpids, de més de 2.000 km/h?',o:['Neptú','Júpiter','Mart','Venus'],x:'Els de Neptú són els més ràpids del sistema solar.'},
+ {q:'Quina és la lluna més gran del sistema solar?',o:['Ganimedes','Tità','La Lluna','Cal·listo'],x:'Ganimedes (5.268 km) és fins i tot més gran que Mercuri.'},
+ {q:'Si peses 50 kg a la Terra, quant pesaries a Júpiter (a l\'altura d\'1 bar)?',o:['Uns 118 kg','Uns 50 kg','Uns 19 kg','Uns 236 kg'],x:'La gravetat és 2,36 g, i 50 × 2,36 ≈ 118 kg.'},
+ {q:'Quin planeta triga més a girar sobre si mateix (243 dies) que a fer una volta al Sol (225)?',o:['Venus','Mercuri','Júpiter','Mart'],x:'A Venus el dia sideri és més llarg que l\'any, i a més gira al revés.'},
+ {q:'Quina sonda va sobrevolar Plutó el 2015?',o:['New Horizons','Voyager 2','Cassini','Juno'],x:'New Horizons hi va passar el 14 de juliol de 2015.'},
+ {q:'Cada quants anys torna el cometa Halley?',o:['Uns 75 anys','Uns 7 anys','Uns 250 anys','Cada any'],x:'L\'últim cop va ser el 1986 i el proper serà el 2061.'},
+ {q:'Quin planeta nan és al cinturó d\'asteroides?',o:['Ceres','Plutó','Eris','Makemake'],x:'Ceres és l\'únic planeta nan del sistema solar interior.'},
+ {q:'Per què Mart és vermell?',o:['Pel pols d\'òxid de ferro','Pels oceans de metà','Perquè és molt a prop del Sol','Per la vegetació'],x:'L\'òxid de ferro de la pols i les roques li dóna el color.'},
+ {q:'Quants planetes té el sistema solar?',o:['8','9','7','10'],x:'Des del 2006 Plutó és un planeta nan.'},
+ {q:'El descobriment de quin planeta nan va portar a redefinir què és un planeta el 2006?',o:['Eris','Ceres','Haumea','Makemake'],x:'Eris, descobert el 2005, té més massa que Plutó.'}
+];
+var qz=null;
+function shuf(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
+function startQuiz(){
+  closeCmp();if(touring)stopTour();
+  var qs=shuf(QZ.slice()).slice(0,6).map(function(q){return {q:q.q,x:q.x,right:q.o[0],o:shuf(q.o.slice())}});
+  qz={qs:qs,i:0,score:0,done:false};
+  document.getElementById('qzP').style.display='block';renderQuiz();
+}
+function closeQuiz(){document.getElementById('qzP').style.display='none'}
+function renderQuiz(){
+  var P_=document.getElementById('qzP'),h='<button class="close mclose" id="qzx" aria-label="Tanca el quiz">✕</button>';
+  if(qz.i>=qz.qs.length){
+    var best=0;try{best=+localStorage.getItem('planetari.best')||0;if(qz.score>best){best=qz.score;localStorage.setItem('planetari.best',best)}}catch(e){best=Math.max(best,qz.score)}
+    h+='<h2>Resultat</h2><p style="font-size:16px;margin:10px 0">Has encertat <b>'+qz.score+' de '+qz.qs.length+'</b>.</p><p class="mut">Millor resultat: '+best+' de '+qz.qs.length+'.</p>';
+    h+='<div class="row" style="margin-top:12px"><button id="qzagain">Torna-ho a provar</button><button id="qzend">Tanca</button></div>';
+    P_.innerHTML=h;
+    document.getElementById('qzagain').onclick=startQuiz;document.getElementById('qzend').onclick=closeQuiz;
+  }else{
+    var q=qz.qs[qz.i];
+    h+='<div class="mut">Pregunta '+(qz.i+1)+' de '+qz.qs.length+'</div><h2 style="font-size:17px;margin:4px 0 8px;padding-right:34px">'+q.q+'</h2><div id="qzo"></div><div id="qzf"></div>';
+    P_.innerHTML=h;
+    var box=document.getElementById('qzo');
+    q.o.forEach(function(t){
+      var b=document.createElement('button');b.className='qopt';b.textContent=t;
+      b.onclick=function(){
+        if(q.ans!==undefined)return;q.ans=t;
+        [].forEach.call(box.children,function(c){c.disabled=true;if(c.textContent===q.right)c.classList.add('ok');else if(c.textContent===t)c.classList.add('no')});
+        var ok=(t===q.right);if(ok)qz.score++;
+        document.getElementById('qzf').innerHTML='<p style="margin:8px 0 10px"><b>'+(ok?'Correcte.':'No exactament.')+'</b> '+q.x+'</p><button id="qznext">'+(qz.i>=qz.qs.length-1?'Veure el resultat':'Següent ›')+'</button>';
+        document.getElementById('qznext').onclick=function(){qz.i++;renderQuiz()};
+      };
+      box.appendChild(b);
+    });
+  }
+  document.getElementById('qzx').onclick=closeQuiz;
+}
+
+/* ---------- Visita guiada ---------- */
+var TOUR=[
+ {n:'Vista general',x:'Farem una volta del Sol fins a Neptú. Les mides i les distàncies estan comprimides (si no, els planetes serien punts invisibles), però cada planeta és a la posició angular real de la data indicada.'},
+ {n:'Sol',x:'El Sol concentra el 99,86 % de la massa del sistema solar. La seva llum triga uns 8 minuts a arribar a la Terra.'},
+ {n:'Mercuri',x:'El planeta més petit i el més proper al Sol: hi fa un any en 88 dies. Un dia solar, en canvi, hi dura 176 dies terrestres.'},
+ {n:'Venus',x:'Amb uns 464 °C és el planeta més calent, més que Mercuri, per l\'efecte hivernacle d\'una atmosfera de diòxid de carboni. Gira al revés que la majoria.'},
+ {n:'Terra',x:'Casa nostra, l\'únic món on s\'ha confirmat vida. Mira la Lluna: la seva posició és la real per a la data indicada.'},
+ {n:'Mart',x:'Té l\'Olympus Mons, d\'uns 22 km d\'alçada, el volcà més alt conegut. El color vermell és òxid de ferro, i té dues llunes petites: Fobos i Deimos.'},
+ {n:'Júpiter',x:'La seva massa és més del doble que la de tots els altres planetes junts. Galileu en va descobrir les quatre llunes grans el 1610: Io, Europa, Ganimedes i Cal·listo.'},
+ {n:'Saturn',x:'És menys dens que l\'aigua. Els anells són sobretot gel d\'aigua i són molt prims en comparació amb la seva amplada.'},
+ {n:'Urà',x:'Orbita pràcticament «de costat»: el seu eix està inclinat gairebé 98°. Una volta al Sol li costa 84 anys.'},
+ {n:'Neptú',x:'El planeta més llunyà. Té els vents més ràpids del sistema solar, de més de 2.000 km/h, i un any hi dura 165 anys terrestres. La llum del Sol hi triga unes 4 hores i 10 minuts. Fi del viatge!'}
+];
+function syncAuto(){var b=document.getElementById('tauto');b.classList.toggle('on',tAuto);b.textContent=tAuto?'Auto':'Auto: no'}
+function tourGo(k){
+  tIdx=Math.max(0,Math.min(TOUR.length-1,k));tTimer=0;
+  var s=TOUR[tIdx],idx=-1;
+  for(var j=0;j<cur.items.length;j++)if(cur.items[j].name===s.n){idx=j;break}
+  if(idx<0)return;
+  focus(idx,false,true);
+  var it=cur.items[idx];
+  document.getElementById('tstep').textContent='Parada '+(tIdx+1)+' de '+TOUR.length;
+  document.getElementById('ttitle').textContent=idx===0?'Benvinguts al sistema solar':it.name;
+  document.getElementById('ttext').textContent=s.x;
+  document.getElementById('tprev').disabled=(tIdx===0);
+  document.getElementById('tnext').textContent=tIdx>=TOUR.length-1?'Torna a començar ↺':'Següent ›';
+  document.getElementById('tfx').style.display=it.fx?'':'none';
+  document.getElementById('tbar').style.width='0%';
+}
+function startTour(){
+  if(!cur||cur.id!=='solar')return;
+  touring=true;tAuto=!reduce;syncAuto();
+  document.body.classList.add('touring');
+  document.getElementById('tour').style.display='block';
+  var b=document.getElementById('tourbtn');b.textContent='Surt de la visita';b.classList.add('on');
+  tourGo(0);
+}
+function stopTour(){
+  if(!touring)return;
+  touring=false;
+  document.body.classList.remove('touring');
+  document.getElementById('tour').style.display='none';
+  var b=document.getElementById('tourbtn');b.textContent='Visita guiada';b.classList.remove('on');
+}
+
+/* ---------- Entrada: arrossegar, zoom i tocar per seleccionar ---------- */
+function setupInput(){
+  var el=renderer.domElement,ptr={},lastPinch=0,down=null,ray=new THREE.Raycaster(),m2=new THREE.Vector2();
+  el.addEventListener('pointerdown',function(e){
+    el.setPointerCapture(e.pointerId);ptr[e.pointerId]=[e.clientX,e.clientY];
+    if(Object.keys(ptr).length===1)down={x:e.clientX,y:e.clientY,t:performance.now(),moved:0};
+  });
+  function up(e){
+    var was=ptr[e.pointerId];delete ptr[e.pointerId];lastPinch=0;
+    if(was&&down&&e.type==='pointerup'&&down.moved<6&&performance.now()-down.t<500){
+      var r=el.getBoundingClientRect();
+      m2.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
+      ray.setFromCamera(m2,camera);
+      var hit=ray.intersectObjects(cur.pickables,false)[0];
+      if(hit)focus(hit.object.userData.i);
+    }
+    if(!Object.keys(ptr).length)down=null;
+  }
+  el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  el.addEventListener('pointermove',function(e){
+    var p=ptr[e.pointerId];if(!p)return;
+    var ids=Object.keys(ptr),dx=e.clientX-p[0],dy=e.clientY-p[1];
+    if(down)down.moved+=Math.abs(dx)+Math.abs(dy);
+    if(ids.length===1){theta-=dx*0.008;phi=Math.min(Math.PI-0.1,Math.max(0.1,phi-dy*0.008))}
+    ptr[e.pointerId]=[e.clientX,e.clientY];
+    if(ids.length===2){
+      var a=ptr[ids[0]],b=ptr[ids[1]],d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+      if(lastPinch)zoom(lastPinch/d);
+      lastPinch=d;
+    }
+  });
+  el.addEventListener('wheel',function(e){e.preventDefault();zoom(1+e.deltaY*0.0012)},{passive:false});
+}
+function zoom(f){trans.t=1;dist=Math.min(cur.maxDist,Math.max(minDist,dist*f))}
+
+function resize(){
+  var w=host.clientWidth,h=host.clientHeight;
+  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+}
+
+addEventListener('load',function(){requestAnimationFrame(function(){setTimeout(build,30)})});
+})();
+</script>
+</body>
+</html>
