@@ -15,7 +15,7 @@ Cal servir la carpeta amb un servidor (les textures es carreguen per ruta):
 i obrir http://localhost:8000.
 
 ## Publicar amb GitHub Pages
-El flux `.github/workflows/pages.yml` desplega la carpeta arrel. A *Settings → Pages* tria *GitHub Actions*.
+A *Settings → Pages* tria *Deploy from a branch*, branca `main`, carpeta `/ (root)`. (Les pàgines de GitHub Pages en repositoris privats requereixen un pla de pagament.)
 
 ## Llicència
 Codi sota MIT (`LICENSE`). Textures i dades: vegeu `CREDITS.md`.

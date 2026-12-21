@@ -8,3 +8,8 @@
 - **Elements de llunes**: NASA/JPL SSD, "Planetary Satellite Mean Elements".
 - **Planetes nans i cometa Halley**: elements osculadors (MPC / JPL). Makemake té un error conegut d'uns 0,5 UA.
 - **Forats negres**: il·lustració artística amb dades reals (massa, distància, radi de l'horitzó). No és una simulació física.
+- **Llunes galileanes i Tità**: moviment mitjà real i fases relatives de NASA/JPL; l'orientació és aproximada. Les llunes de Mart tenen una fase arbitrària.
+- **Sondes Voyager 1, Voyager 2 i New Horizons**: extrapolació lineal des de dades del desembre del 2023 (posició aproximada).
+- **Eclipsis**: llista de la NASA GSFC. Les oposicions es calculen amb les posicions dels planetes.
+- **Constel·lacions i estrelles (magnitud ≤5,5)**: d3-celestial / Hipparcos.
+- **Exoplanetes**: NASA Exoplanet Archive i publicacions (Proxima Cen, Kepler-186, 51 Peg).

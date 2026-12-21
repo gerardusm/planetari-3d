@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Planetari 3D: del sistema solar a les galàxies</title>
-<meta name="claude:search" content="Planetari 3D interactiu fet amb three.js i textures fotogràfiques reals. Sistema solar amb els planetes a la posició real de qualsevol data (dades NASA/JPL), llunes, anells, visita guiada i pols de llum del Sol. També TRAPPIST-1, estrelles veïnes, un esquema de la Via Làctia, galàxies properes i forats negres. Toca un planeta per veure'n la fitxa, gira la càmera i canvia la velocitat del temps.">
+<meta name="claude:search" content="Planetari 3D interactiu fet amb three.js i textures fotogràfiques reals. Sistema solar amb els planetes a la posició real de qualsevol data (dades NASA/JPL), llunes, anells, visites guiades, escala real, eclipsis, sondes Voyager i New Horizons i pols de llum del Sol. També exoplanetes, constel·lacions, TRAPPIST-1, estrelles veïnes, un esquema de la Via Làctia, galàxies properes, forats negres i un quiz per nivells. Toca un planeta per veure'n la fitxa, gira la càmera i canvia la velocitat del temps.">
 <style>
 :root{--bg:#03040a;--panel:rgba(14,17,28,.86);--line:#2a3045;--text:#e9ecf5;--mut:#8f98b3;--acc:#7fb0ff}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -67,7 +67,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 #cmpP,#qzP{left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100% - 24px));max-height:calc(100% - 150px);overflow:auto;padding:14px 16px 16px;z-index:5;display:none}
 #cmpP h2,#qzP h2{margin:0;font-size:19px}
 .mclose{position:absolute;right:10px;top:10px;width:30px;height:30px;padding:0;border-radius:50%;font-size:16px;line-height:1}
-#cmpP select{background:#10131f;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit;flex:1;min-width:0}
+#evsel,#cmpP select{background:#10131f;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit;flex:1;min-width:0}
 .cmpg{display:grid;grid-template-columns:92px 1fr 1fr;gap:6px 10px;font-size:13px;margin-top:10px}
 .cmpg .l{color:var(--mut)}.cmpg div{overflow-wrap:anywhere}
 .cdisc{display:flex;align-items:flex-end;justify-content:space-around;height:130px;margin-top:12px}
@@ -76,7 +76,19 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .qopt.ok{border-color:#58c27d;color:#58c27d}.qopt.no{border-color:#e0675f;color:#e0675f}
 #chips button.seen::after{content:' ✓';color:#58c27d}
 #lkbox input{width:100%;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:4px 6px;font:inherit;font-size:11px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,canvas:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mobonly{display:none}
+#toast{position:absolute;left:50%;bottom:130px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:12px;display:none;z-index:6;max-width:calc(100% - 24px)}
+#note{left:50%;top:12px;transform:translateX(-50%);width:min(520px,calc(100% - 24px));display:none;z-index:4;padding-right:40px;font-size:14px}
+#note .mclose{top:8px}
+#unpres{display:none;position:absolute;right:12px;top:12px;z-index:5}
+body.present #ctl,body.present #bar{display:none}
+body.present #unpres{display:block}
+#lkbox textarea{width:100%;margin-top:6px;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:4px 6px;font:inherit;font-size:11px;resize:vertical}
 @media (max-width:700px){
+  .mobonly{display:inline-block}
+  #ctl:not(.open) .adv{display:none!important}
   #ctl{max-height:44vh;overflow:auto}
   body.touring #ctl{display:none}
   #lrows{grid-template-columns:auto 1fr auto 1fr}
@@ -88,6 +100,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 </head>
 <body>
 <div id="app"></div>
+<div class="sr" id="sr" aria-live="polite"></div>
+<div id="toast" role="status"></div>
+<button id="unpres">Mostra els controls</button>
+<div class="panel" id="note" role="note"><span id="notet"></span><button class="close mclose" id="notex" aria-label="Tanca la nota">✕</button></div>
 <div id="labels"></div>
 <div id="load">Generant el sistema solar…</div>
 
@@ -107,15 +123,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
     <button id="orb" class="on">Òrbites</button>
     <button id="lab" class="on">Noms</button>
     <button id="lnk">Enllaç</button>
+    <button id="more" class="mobonly" aria-expanded="false">Més ▾</button>
   </div>
-  <div id="lkbox" style="display:none"><input id="lkin" readonly aria-label="Enllaç directe a aquesta vista"></div>
-  <div id="dateBox"><div class="mut">Data (posicions reals dels planetes)</div>
-    <div class="row"><input type="date" id="dsel" min="1800-01-01" max="2050-12-31" aria-label="Data simulada"><button id="today">Avui</button></div></div>
-  <div class="row" id="sbtns"><button id="tourbtn">Visita guiada</button><button id="lightbtn">Llum del Sol</button><button id="cmpbtn">Compara</button><button id="qzbtn">Quiz</button></div>
-  <div class="mut" id="prog"></div>
+  <div id="lkbox" style="display:none"><input id="lkin" readonly aria-label="Enllaç directe a aquesta vista"><textarea id="tnote" rows="2" maxlength="300" placeholder="Nota per als alumnes (opcional)" aria-label="Nota per als alumnes"></textarea><label class="mut" style="font-size:11px;display:block;margin-top:4px"><input type="checkbox" id="tpres"> L'enllaç amaga els controls (mode presentació)</label></div>
+  <div id="dateBox" class="adv"><div class="mut">Data (posicions reals dels planetes)</div>
+    <div class="row"><input type="date" id="dsel" min="1800-01-01" max="2050-12-31" aria-label="Data simulada"><button id="today">Avui</button></div>
+    <div class="row" style="margin-top:6px"><select id="evsel" aria-label="Salta a un esdeveniment astronòmic"><option value="">Esdeveniments…</option></select></div></div>
+  <div class="row adv" id="xrow"><button id="tourbtn">Visita guiada</button><button id="realbtn">Escala real</button><button id="litebtn">Mode lleuger</button></div>
+  <div class="row adv" id="sbtns"><button id="lightbtn">Llum del Sol</button><button id="cmpbtn">Compara</button><button id="qzbtn">Quiz</button></div>
+  <div class="mut adv" id="prog"></div>
   <div class="mut" id="clock"></div>
   <div id="lbox"><div id="lt"></div><div id="lrows"></div><div class="mut" style="font-size:11px;margin-top:4px">Temps de llum fins a la distància mitjana de cada planeta.</div></div>
-  <div class="mut" style="font-size:11px">Textures: Planet Pixel Emporium (via threex.planets, MIT) i NASA Blue Marble i llums de nit (via exemples de three.js). Posicions: elements keplerians de NASA/JPL (1800–2050).</div>
+  <div class="mut adv" style="font-size:11px">Textures: Planet Pixel Emporium (via threex.planets, MIT) i NASA Blue Marble i llums de nit (via exemples de three.js). Posicions: elements keplerians de NASA/JPL (1800–2050). Llunes de Júpiter i Saturn: moviment mitjà real i fases relatives de JPL (l'orientació respecte al Sol és aproximada). Missions: extrapolació lineal de dades de NASA/JPL. Constel·lacions: catàleg d3-celestial (dades Hipparcos).</div>
 </div>
 
 <div class="panel" id="cmpP" role="dialog" aria-label="Comparador"></div>
@@ -128,7 +147,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   <div id="tprog"><div id="tbar"></div></div>
 </div>
 
-<div class="panel" id="bar"><div id="tabs"></div><div id="chips"></div></div>
+<div class="panel" id="bar"><div id="tabs" role="tablist" aria-label="Escenes"></div><div id="chips"></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -201,7 +220,7 @@ TEX.mstar=function(){return paint(384,192,function(x,y,z){
    Estructura general: cada "escala" és una escena (grup) amb els seus elements
    ===================================================================== */
 var renderer,scene,camera,host,labelsEl,GLOW;
-var scenes=[],cur=null,sel=0;
+var scenes=[],cur=null,sel=0,rowT=0,bgStars=null;
 var daysPerSec=8,paused=false,showLabels=true;
 var touring=false,tIdx=0,tTimer=0,tAuto=true,TDUR=13;
 var camTarget=new THREE.Vector3(),theta=0.8,phi=1.0,dist=95,minDist=3;
@@ -297,7 +316,8 @@ function fmtLight(s){
   return h+' h '+m+' min';
 }
 
-function Rorb(au){return 10+7.5*Math.sqrt(au)}
+var REAL=false,REALK=14;   // escala real: 14 unitats per UA (planetes i Sol continuen exagerats)
+function Rorb(au){return REAL?au*REALK:10+7.5*Math.sqrt(au)}
 var SUN={name:'Sol',tag:'Estrella (tipus G)',r:5,
   data:[['Diàmetre','1.392.700 km'],['Temperatura superficial','uns 5.500 °C'],['Massa','99,86 % del sistema solar']],
   fact:'Cap planeta no té ni de lluny la seva mida: hi cabrien més d\'un milió de Terres.',col:'#ffcc55'};
@@ -319,14 +339,14 @@ var P=[
  {name:'Júpiter',img:'textures/jupiter.jpg',tag:'Gegant gasós',r:1.6,au:5.204,per:4333,rot:1.0,tilt:3.1,diam:'139.820 km',dist:'5,20 UA · 778 M km',year:'11,9 anys',moons:'més de 90',
   tex:function(){return TEX.gas([[150,110,80],[226,200,160],[176,120,80],[240,224,190],[160,100,70]],6,0.9,{lon:3.9,lat:-0.38})},col:'#d9b48a',
   fact:'La Gran Taca Vermella és una tempesta més gran que la Terra, observada des de fa segles.',
-  ms:[{n:'Io',r:0.15,a:2.5,pd:1.77,c1:[190,170,70],c2:[235,215,120]},
-      {n:'Europa',r:0.14,a:3.1,pd:3.55,c1:[190,170,140],c2:[235,225,205]},
-      {n:'Ganimedes',r:0.21,a:3.9,pd:7.15,c1:[100,92,84],c2:[170,160,148],cr:true},
-      {n:'Cal·listo',r:0.19,a:4.8,pd:16.7,c1:[60,56,52],c2:[120,112,102],cr:true}]},
+  ms:[{n:'Io',r:0.15,a:2.5,pd:1.77,L0:20.0,P:1.76913780,c1:[190,170,70],c2:[235,215,120]},
+      {n:'Europa',r:0.14,a:3.1,pd:3.55,L0:214.4,P:3.55118108,c1:[190,170,140],c2:[235,225,205]},
+      {n:'Ganimedes',r:0.21,a:3.9,pd:7.15,L0:221.6,P:7.15455312,c1:[100,92,84],c2:[170,160,148],cr:true},
+      {n:'Cal·listo',r:0.19,a:4.8,pd:16.7,L0:80.3,P:16.68901797,c1:[60,56,52],c2:[120,112,102],cr:true}]},
  {name:'Saturn',img:'textures/saturn.jpg',tag:'Gegant gasós',r:1.45,au:9.583,per:10759,rot:0.95,tilt:26.7,diam:'116.460 km',dist:'9,58 UA · 1.434 M km',year:'29,5 anys',moons:'més de 200',
   tex:function(){return TEX.gas([[190,160,110],[232,214,160],[204,176,120],[240,226,178]],4,0.5)},ring:true,col:'#e8d3a0',
   fact:'La seva densitat és menor que la de l\'aigua. Els anells són sobretot gel d\'aigua i són molt prims.',
-  ms:[{n:'Tità',r:0.22,a:4.7,pd:15.9,c1:[170,120,50],c2:[225,170,80]}]},
+  ms:[{n:'Tità',r:0.22,a:4.7,pd:15.9,L0:168.6,P:15.945421,c1:[170,120,50],c2:[225,170,80]}]},
  {name:'Urà',img:'textures/uranus.jpg',tag:'Gegant gelat',r:1.0,au:19.19,per:30687,rot:-0.7,tilt:97.8,diam:'50.724 km',dist:'19,2 UA · 2.871 M km',year:'84 anys',moons:'uns 28',
   tex:function(){return TEX.gas([[150,214,220],[170,226,230],[150,210,218]],3,0.25)},col:'#9fdde3',
   fact:'Gira "estirat": el seu eix està inclinat gairebé 98°, així que orbita pràcticament de costat.',ms:[]},
@@ -427,6 +447,22 @@ function toScene(v,out){
   var r=Math.sqrt(v.x*v.x+v.y*v.y+v.z*v.z),k=Rorb(r)/r;
   return (out||new THREE.Vector3()).set(v.x*k,v.z*k,-v.y*k);
 }
+
+/* ---------- Missions: posició extrapolada linealment (aproximada) des de dades de NASA/JPL del 17-12-2023 ---------- */
+var KMS_AUD=86400/149597870.7;     // UA/dia per cada km/s
+function eqToEcl(raDeg,decDeg){
+  var a=raDeg*Math.PI/180,d=decDeg*Math.PI/180,x=Math.cos(d)*Math.cos(a),y=Math.cos(d)*Math.sin(a),z=Math.sin(d);
+  return {x:x,y:y*Math.cos(OBL)+z*Math.sin(OBL),z:-y*Math.sin(OBL)+z*Math.cos(OBL)};
+}
+var MIS=[
+ {name:'Voyager 1',tag:'Sonda interestel·lar · NASA',jd0:2460295.5,r0:162.043,v:16.9,ra:259.25,dec:12.3,from:2449718.5,launch:'5 de setembre de 1977',col:'#ffd27a',
+  fact:'És l\'objecte construït per humans més allunyat de la Terra. Va entrar a l\'espai interestel·lar l\'agost del 2012. Un senyal de ràdio triga gairebé un dia a arribar-hi.'},
+ {name:'Voyager 2',tag:'Sonda interestel·lar · NASA',jd0:2460295.5,r0:135.198,v:15.2,ra:302.75,dec:-59.5,from:2449718.5,launch:'20 d\'agost de 1977',col:'#ffb27a',
+  fact:'L\'única sonda que ha visitat Urà i Neptú. Va sobrevolar Júpiter, Saturn, Urà i Neptú, i va entrar a l\'espai interestel·lar el novembre del 2018.'},
+ {name:'New Horizons',tag:'Sonda cap al cinturó de Kuiper · NASA',jd0:2460295.5,r0:57.707,v:13.7,ra:290.5,dec:-20.08,from:2455927.5,launch:'19 de gener de 2006',col:'#9fe0ff',
+  fact:'Va sobrevolar Plutó el juliol del 2015 i l\'objecte Arrokoth l\'1 de gener del 2019. Continua dins del cinturó de Kuiper cap a l\'exterior.'}
+];
+function misR(m,jd){return m.r0+m.v*KMS_AUD*(jd-m.jd0)}
 var DW=[
  {name:'Plutó',r:0.32,col:'#d8b99a',c1:[150,120,95],c2:[225,200,170],tag:'Planeta nan · cinturó de Kuiper',
   o:{a:39.36217,e:0.24673,i:17.1719,w:113.3779,O:110.3333,M:52.1772,ep:2460800.5},
@@ -653,7 +689,7 @@ function buildSolar(S){
       loadTex('textures/saturn_ring.png',function(t){rmat.map=t;rmat.needsUpdate=true;ring.visible=true},
         function(){rmat.map=ringTexture();rmat.needsUpdate=true;ring.visible=true});
     }
-    var ol=circle(p.R,0x5a6a96,0.55);G.add(ol);S.orbits.push(ol);
+    var ol=circle(p.R,0x5a6a96,0.55);G.add(ol);S.orbits.push(ol);p.ol=ol;p.Rb=p.R;
     p.moons=p.ms.map(function(m,j){
       var mmat=new THREE.MeshStandardMaterial({roughness:1});
       if(m.img){
@@ -665,7 +701,7 @@ function buildSolar(S){
       p.root.add(mm);
       var ml=circle(m.a,0x5a6a96,0.35);p.root.add(ml);S.orbits.push(ml);
       var sg=m.pd<0?-1:1;
-      return {mesh:mm,a:m.a,w:sg*TAU/(5*Math.sqrt(Math.abs(m.pd))),ph:j*2.1,real:m.n==='Lluna'};
+      return {mesh:mm,a:m.a,w:sg*TAU/(5*Math.sqrt(Math.abs(m.pd))),ph:j*2.1,real:m.n==='Lluna',L0:m.L0,P:m.P};
     });
     addItem(S,{name:p.name,obj:p.root,r:p.r,tag:p.tag,
       rows:[['Diàmetre',p.diam],['Distància al Sol',p.dist],['Any (una volta)',p.year],['Llunes',p.moons]],
@@ -692,10 +728,29 @@ function buildSolar(S){
     for(var j=0;j<360;j++){pts.push(toScene(orbXYZ(d.o,a,d.o.e,j/360*TAU)))}
     var ol=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:d.comet?0x5f9fd8:0x56608a,transparent:true,opacity:0.45}));
     G.add(ol);S.orbits.push(ol);
-    S.dw.push({d:d,grp:grp,mesh:mesh,tail:tail});
+    S.dw.push({d:d,grp:grp,mesh:mesh,tail:tail,ol:ol,a:a});
     addItem(S,{name:d.name,obj:grp,r:d.r,tag:d.tag,
       rows:[['Diàmetre',d.diam],['Distància al Sol',d.dist],['Any (una volta)',d.year],['Llunes',d.moons]],
       fact:d.fact,dist:Math.max(2,d.r*8),minDist:d.r*1.8,col:d.col,pick:pk,fx:FX[d.name]});
+  });
+  /* Missions */
+  S.mis=[];
+  MIS.forEach(function(m){
+    var u=eqToEcl(m.ra,m.dec),grp=new THREE.Group();G.add(grp);
+    var dot=new THREE.Mesh(new THREE.SphereGeometry(0.5,12,8),new THREE.MeshBasicMaterial({color:new THREE.Color(m.col)}));
+    grp.add(dot);grp.add(glowSprite(new THREE.Color(m.col).getHex(),4));
+    var pk=new THREE.Mesh(new THREE.SphereGeometry(2.6,8,6),HIDDEN);grp.add(pk);
+    var pts=[];
+    for(var j=0;j<=70;j++){var jd=m.from+(JD2050-m.from)*j/70,r=misR(m,jd);pts.push(toScene({x:u.x*r,y:u.y*r,z:u.z*r}))}
+    var tr=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:new THREE.Color(m.col),transparent:true,opacity:0.5}));
+    G.add(tr);S.orbits.push(tr);
+    var rec={m:m,u:u,grp:grp,tr:tr};S.mis.push(rec);
+    addItem(S,{name:m.name,obj:grp,r:0.6,tag:m.tag,fact:m.fact,dist:16,minDist:2,col:m.col,pick:pk,
+      rowsFn:function(){
+        if(S.jd<m.from||S.jd>JD2050)return [['Estat','Sense dades fiables per a aquesta data'],['Llançament',m.launch]];
+        var r=misR(m,S.jd);
+        return [['Distància al Sol',fnum(r,1)+' UA'],['Temps de llum (un sentit)',fmtLight(r*C_LIGHT)],['Velocitat respecte al Sol','≈ '+fnum(m.v,1)+' km/s'],['Llançament',m.launch],['Precisió','aproximada: extrapolació lineal des del 2023']];
+      }});
   });
   S.toggle={label:'Òrbites',objs:S.orbits};
   S.timed=true;S.speedV=42;S.jd=nowJD();
@@ -710,10 +765,10 @@ function buildSolar(S){
     new THREE.MeshBasicMaterial({color:0xfff2b0,transparent:true,opacity:0.9,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));
   lring.rotation.x=-Math.PI/2;lring.visible=false;G.add(lring);
   var LG=S.light={on:false,shown:false,d:SUN.r,speed:3.5,done:0,cells:[]};
-  function lightAU(d){return d<10?0:Math.pow((d-10)/7.5,2)}
+  function lightAU(d){return REAL?Math.max(0,d-1.75)/REALK:(d<10?0:Math.pow((d-10)/7.5,2))}
   function setLt(t){document.getElementById('lt').textContent=t}
   S.launchLight=function(){
-    LG.on=true;LG.shown=true;LG.d=SUN.r;LG.done=0;LG.cells=[];
+    LG.on=true;LG.shown=true;LG.d=REAL?1.75:SUN.r;LG.speed=REAL?32:3.5;LG.done=0;LG.cells=[];
     var rows=document.getElementById('lrows');rows.innerHTML='';
     P.forEach(function(p){
       var n=document.createElement('span');n.className='n';n.textContent=p.name;
@@ -721,7 +776,7 @@ function buildSolar(S){
       rows.appendChild(n);rows.appendChild(v);LG.cells.push(v);
     });
     document.getElementById('lbox').style.display='block';
-    lring.visible=true;lring.scale.set(SUN.r,SUN.r,1);
+    lring.visible=true;lring.scale.set(LG.d,LG.d,1);
     setLt('Temps de la llum: 0 s');
     focus(0);
   };
@@ -739,6 +794,27 @@ function buildSolar(S){
     }
   }
 
+  S.setReal=function(on){
+    REAL=on;
+    P.forEach(function(p){p.R=Rorb(p.au);var k=p.R/p.Rb;p.ol.scale.set(k,1,k)});
+    S.dw.forEach(function(w){
+      var o=w.d.o,pts=[];for(var j=0;j<360;j++)pts.push(toScene(orbXYZ(o,w.a,o.e,j/360*TAU)));
+      w.ol.geometry.dispose();w.ol.geometry=new THREE.BufferGeometry().setFromPoints(pts);
+    });
+    S.mis.forEach(function(r){
+      var pts=[];for(var j=0;j<=70;j++){var jd=r.m.from+(JD2050-r.m.from)*j/70,q=misR(r.m,jd);pts.push(toScene({x:r.u.x*q,y:r.u.y*q,z:r.u.z*q}))}
+      r.tr.geometry.dispose();r.tr.geometry=new THREE.BufferGeometry().setFromPoints(pts);
+    });
+    var f=on?0.35:1;sunMesh.scale.setScalar(f);gl.scale.set(SUN.r*7*f,SUN.r*7*f,1);
+    S.items[0].dist=on?800:125;S.items[1].dist=on?10:24;S.items[1].minDist=on?3:SUN.r*1.5;
+    S.maxDist=on?2600:320;S.view.dist=S.items[0].dist;
+    LG.on=false;lring.visible=false;
+    if(cur===S){document.getElementById('lbox').style.display='none';focus(sel,false)}
+    var b=document.getElementById('realbtn');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
+    b.textContent=on?'Escala comprimida':'Escala real';
+    updateHash();
+  };
+
   S.update=function(dt,run){
     if(run){
       S.T+=dt*daysPerSec;S.jd+=dt*daysPerSec;sunMesh.rotation.y+=dt*0.05;
@@ -748,7 +824,7 @@ function buildSolar(S){
       var h=helio(EL[EK[p.name]],S.jd),a=Math.atan2(h.y,h.x);   // longitud heliocèntrica real
       p.root.position.set(p.R*Math.cos(a),0,-p.R*Math.sin(a));
       p.moons.forEach(function(m){
-        var b=m.real?(218.3164+13.17639648*(S.jd-2451545.0))*Math.PI/180:m.ph+m.w*S.T;  // Lluna: longitud mitjana real
+        var b=m.real?(218.3164+13.17639648*(S.jd-2451545.0))*Math.PI/180:(m.P?(m.L0+360/m.P*(S.jd-2451545.0))*Math.PI/180:m.ph+m.w*S.T);  // longituds mitjanes reals (Lluna; llunes de Mart, Júpiter i Saturn: JPL)
         m.mesh.position.set(m.a*Math.cos(b),0,-m.a*Math.sin(b));
       });
     });
@@ -764,6 +840,10 @@ function buildSolar(S){
           w.tail.scale.set(0.25+L*0.07,L,0.25+L*0.07);
         }
       }
+    });
+    S.mis.forEach(function(w){
+      var ok=S.jd>=w.m.from&&S.jd<=JD2050;w.grp.visible=ok;
+      if(ok){var r=misR(w.m,S.jd);toScene({x:w.u.x*r,y:w.u.y*r,z:w.u.z*r},w.grp.position)}
     });
     P.forEach(function(p){
       if(p.nu)p.nu.uSunV.value.set(0,0,0).applyMatrix4(camera.matrixWorldInverse);
@@ -1174,13 +1254,211 @@ function buildBH(S){
   };
 }
 
+var SKY={"s":[0.4,-77.1,48,0.5,-3.0,51,0.5,-6.0,44,0.6,-29.7,50,0.9,-17.3,46,1.1,-10.5,50,1.3,-5.7,46,2.1,29.1,21,2.3,59.1,23,2.3,-28.0,54,2.4,-45.7,39,2.5,-82.2,53,2.6,46.1,50,2.8,-15.5,49,2.9,-27.8,54,2.9,-35.1,52,3.0,-17.9,53,3.3,15.2,28,3.6,-7.8,51,3.7,20.2,48,3.7,-18.9,44,4.3,38.7,46,4.6,36.8,45,4.9,-8.8,36,5.0,-64.9,42,5.1,8.2,54,5.2,-69.6,55,5.3,38.0,52,5.4,-29.0,52,6.2,61.8,54,6.4,-77.3,28,6.6,-43.7,39,6.6,-42.3,24,7.0,-33.0,49,7.0,17.9,50,7.1,44.4,52,7.1,-39.9,54,7.5,29.8,52,7.6,-23.8,52,7.9,-48.8,48,7.9,-63.0,44,7.9,-63.0,45,7.9,54.5,47,8.1,20.3,54,8.2,-63.0,51,8.2,62.9,42,8.8,-3.6,52,9.0,54.2,51,9.2,44.5,51,9.2,33.7,43,9.2,53.9,37,9.3,35.4,54,9.6,29.3,43,9.8,49.4,54,9.8,30.9,33,10.0,21.4,54,10.1,56.5,22,10.3,39.5,53,10.3,-46.1,46,10.5,50.5,48,10.6,-65.5,54,10.8,-57.5,44,10.9,47.0,50,10.9,-18.0,20,11.0,-10.6,48,11.2,48.3,45,11.2,-22.0,52,11.3,55.2,54,11.5,-22.5,55,11.6,15.5,54,11.8,24.3,41,11.9,74.8,54,12.1,-74.9,51,12.2,7.6,44,12.2,51.0,49,12.2,16.9,51,12.3,57.8,35,12.5,41.1,45,12.5,-10.6,52,12.7,-51.0,52,12.7,64.2,54,13.2,-24.0,55,13.3,-1.1,48,13.3,61.1,48,13.7,23.6,55,13.8,59.0,48,13.8,-69.5,54,14.0,-11.3,54,14.2,59.2,46,14.2,60.7,22,14.2,38.5,39,14.3,23.4,44,14.5,29.0,54,14.7,-29.4,43,15.6,-31.6,55,15.7,31.8,55,15.7,-46.4,54,15.7,7.9,43,15.8,-4.8,54,16.4,21.5,53,16.5,-46.7,33,16.8,-61.8,54,16.9,-41.5,52,17.0,43.9,50,17.1,54.9,52,17.1,-55.2,39,17.1,-10.2,35,17.2,86.3,42,17.4,47.2,43,17.4,35.6,21,17.7,68.8,53,17.8,55.1,43,17.8,31.4,52,17.9,21.0,47,17.9,30.1,45,18.4,7.6,52,18.4,24.6,47,18.6,-7.9,51,18.8,-45.5,50,18.9,-68.9,42,19.2,-2.5,54,19.4,3.6,51,19.9,27.3,47,20.0,58.2,50,20.3,28.7,52,20.6,45.5,49,21.0,-8.2,36,21.2,-41.5,54,21.4,-14.6,49,21.5,60.2,27,21.5,68.1,47,21.6,19.2,54,21.7,19.2,55,21.9,45.4,48,22.1,-43.3,34,22.4,-21.6,51,22.5,47.0,53,22.5,6.1,48,22.8,-49.1,39,22.9,15.3,36,23.2,-36.9,55,23.5,59.2,47,24.0,-15.4,54,24.2,41.4,41,24.4,-57.2,4,24.5,48.6,36,24.6,73.0,53,24.8,44.4,50,25.1,40.6,50,25.4,5.5,44,25.4,42.6,50,25.5,-32.3,52,25.6,20.3,52,25.7,-3.7,50,25.7,70.6,52,25.9,50.7,40,26.0,-15.9,35,26.3,9.2,43,26.4,-25.1,53,26.5,-5.7,54,26.5,-50.8,55,26.5,-53.5,50,27.4,-10.7,47,27.9,-10.3,37,28.3,29.6,34,28.3,40.7,54,28.4,19.3,39,28.4,3.2,46,28.4,-46.3,44,28.6,-42.5,51,28.6,63.7,34,28.7,20.8,26,28.7,-67.6,47,29.0,-51.6,37,29.0,68.7,50,29.2,-22.5,49,29.3,-47.4,48,29.3,17.8,51,29.5,23.6,48,29.7,-61.6,29,29.9,64.6,53,29.9,-20.8,54,30.0,-21.1,40,30.1,-8.5,54,30.3,-30.0,53,30.4,-44.7,52,30.5,70.9,45,30.5,2.8,38,30.6,54.5,50,30.7,33.3,55,30.8,0.1,54,30.9,72.4,40,31.0,42.3,21,31.1,-29.3,47,31.3,77.3,53,31.4,76.1,52,31.6,22.6,50,31.8,23.5,20,32.1,37.9,48,32.4,25.9,50,32.4,35.0,30,33.1,30.3,49,33.2,21.2,52,33.2,-30.7,53,33.2,8.8,44,33.3,44.2,48,33.4,51.1,53,34.0,33.4,52,34.1,-51.5,36,34.3,34.2,48,34.3,33.8,40,34.7,28.6,53,34.8,47.4,53,35.4,-68.7,41,35.5,0.4,53,35.5,-10.8,54,35.6,-0.9,54,35.6,55.8,52,35.6,-23.8,52,36.1,50.0,52,36.2,10.6,55,36.2,-60.3,54,36.4,50.3,47,36.5,-12.3,49,36.7,-47.7,42,37.0,-33.8,51,37.0,8.5,43,37.0,29.7,53,37.3,67.4,45,37.9,2.3,53,37.9,-79.1,53,38.0,89.3,20,38.0,-15.2,47,38.0,36.1,52,38.0,-1.0,54,38.5,-28.2,50,38.9,34.7,54,39.0,5.6,49,39.4,-52.5,53,39.5,72.8,52,39.7,22.0,54,39.9,0.3,41,39.9,-11.9,48,39.9,-68.3,41,40.0,-42.9,47,40.2,-54.5,52,40.2,-39.9,41,40.2,27.1,53,40.6,40.2,49,40.6,-50.8,54,40.8,3.2,35,40.9,27.7,46,41.0,44.3,54,41.0,-13.9,42,41.0,49.2,41,41.2,10.1,43,41.2,12.4,52,41.3,-18.6,45,41.4,-67.6,48,42.0,29.2,45,42.3,-62.8,52,42.3,-32.4,44,42.3,17.5,53,42.5,-27.9,54,42.5,27.3,36,42.6,-75.1,48,42.6,38.3,42,42.7,-35.7,55,42.7,55.9,38,42.8,-21.0,48,42.9,35.1,46,43.4,38.3,53,43.6,52.8,39,44.1,-8.9,39,44.2,-3.7,52,44.3,31.9,51,44.3,-23.9,54,44.6,-40.3,29,44.7,-2.8,52,44.7,39.7,47,44.7,-64.1,50,44.8,35.2,49,44.8,21.3,46,44.9,8.9,47,45.0,47.2,55,45.2,52.4,52,45.6,4.1,25,45.6,-23.6,41,45.7,-7.7,53,45.9,-59.7,51,46.1,-7.6,53,46.2,53.5,29,46.3,38.8,33,46.4,25.3,54,46.4,56.7,48,46.5,79.4,55,46.6,-6.1,52,47.0,41.0,21,47.3,49.6,40,47.4,44.9,38,47.8,39.6,46,47.9,19.7,44,48.0,74.4,48,48.0,-29.0,38,48.2,-1.2,51,48.7,21.0,49,49.0,-8.8,48,49.1,50.9,50,49.4,44.0,55,49.6,-62.5,52,49.6,-22.5,49,49.7,50.2,52,49.7,34.2,48,49.8,50.1,50,49.8,3.4,48,49.9,-21.8,37,50.0,-43.1,43,50.0,65.7,47,50.1,77.7,54,50.1,29.0,45,50.3,21.1,53,50.4,-23.6,55,50.4,43.3,50,50.7,20.7,51,50.8,49.2,53,51.1,24.7,55,51.1,49.9,18,51.2,64.6,51,51.2,9.0,36,51.8,9.7,37,52.0,49.1,50,52.3,59.9,42,52.3,49.5,47,52.3,-62.9,47,52.5,58.9,46,52.5,55.5,51,52.6,11.3,51,52.6,48.0,44,52.7,-5.1,47,52.7,12.9,41,53.0,48.0,55,53.1,46.1,53,53.2,-9.5,37,53.4,-21.6,43,54.1,-17.5,52,54.1,48.2,43,54.2,0.4,43,54.3,-40.3,46,55.5,63.2,51,55.6,-31.9,50,55.6,34.0,50,55.7,-37.3,46,55.7,47.8,30,55.8,-9.8,35,56.0,-64.8,38,56.1,32.3,38,56.1,-1.2,52,56.2,24.3,54,56.2,24.1,37,56.3,42.6,38,56.3,24.5,43,56.4,6.0,53,56.5,24.4,39,56.5,63.3,48,56.5,-12.1,44,56.6,23.9,41,56.7,-23.2,42,56.8,-74.2,33,56.9,24.1,28,56.9,-23.9,52,57.1,11.1,51,57.1,23.4,54,57.1,-37.6,43,57.3,24.1,36,57.3,24.1,50,57.3,70.9,54,57.4,-36.2,42,57.4,65.5,44,57.4,33.1,51,57.6,25.6,52,57.6,71.3,46,58.2,-5.4,55,58.4,-34.7,51,58.4,-24.6,46,58.5,31.9,28,58.6,-3.0,45,59.0,47.9,54,59.1,35.1,55,59.2,50.7,53,59.3,61.1,50,59.4,63.1,50,59.5,40.0,29,59.5,-13.5,30,59.7,-61.4,46,59.7,35.8,40,60.0,-24.0,46,60.2,12.5,34,60.2,-62.2,45,60.3,-61.1,50,60.4,-1.5,53,60.7,-0.3,54,60.8,6.0,39,60.9,5.4,53,61.0,8.2,54,61.0,2.8,54,61.1,24.1,55,61.1,59.2,50,61.2,22.1,44,61.6,50.4,42,61.7,27.6,52,61.8,29.0,52,62.2,47.7,40,62.3,-16.4,54,62.5,80.7,51,62.6,-6.9,54,62.7,26.5,54,62.7,-42.0,49,63.0,-6.8,40,63.4,7.7,53,63.5,9.3,48,63.5,-42.3,38,63.6,-10.3,49,63.6,-62.5,33,63.7,10.0,52,63.7,-62.2,54,63.7,40.5,47,63.7,48.4,41,63.8,-7.7,44,63.9,8.9,43,64.0,-51.5,43,64.1,-59.3,44,64.2,53.6,52,64.3,20.6,49,64.5,-33.8,36,64.6,50.3,46,64.8,50.0,55,64.8,-44.3,53,64.9,21.1,55,64.9,21.8,53,64.9,15.6,36,65.1,27.4,50,65.1,34.6,49,65.2,15.1,53,65.2,-20.6,54,65.2,65.1,53,65.4,46.5,48,65.4,60.7,54,65.5,-63.4,52,65.6,25.6,54,65.7,17.5,38,65.9,-3.7,52,66.0,9.5,51,66.0,-34.0,40,66.0,17.4,48,66.3,22.3,42,66.4,22.2,53,66.4,17.9,43,66.5,31.4,53,66.6,22.8,43,66.6,15.6,45,66.7,14.7,47,66.8,80.8,54,67.1,16.4,50,67.1,16.0,38,67.2,19.2,35,67.2,15.9,34,67.2,13.0,50,67.5,83.3,55,67.6,16.2,48,67.7,13.7,54,67.7,15.7,55,67.7,-45.0,51,68.0,-0.0,49,68.4,-29.8,45,68.5,14.8,46,68.5,-55.0,33,68.5,-8.2,52,68.5,-9.0,52,68.9,-30.6,38,68.9,10.2,42,69.0,16.5,9,69.1,-3.4,39,69.2,41.3,42,69.3,1.0,53,69.4,-2.5,52,69.5,12.5,43,69.5,-14.3,39,69.7,-12.1,50,69.8,7.9,54,69.8,15.8,51,69.8,15.9,47,69.8,-14.4,55,70.0,53.1,51,70.0,53.5,54,70.0,12.2,54,70.1,-19.7,43,70.1,-41.9,44,70.5,-37.1,50,70.6,23.0,43,70.7,-50.5,53,70.7,43.4,53,71.1,-59.7,53,71.1,11.1,54,71.4,-3.3,40,71.5,11.7,54,71.9,-16.9,55,72.0,56.8,53,72.5,7.0,32,72.5,37.5,49,72.5,-16.2,50,72.7,8.9,44,72.8,5.6,37,72.8,18.8,51,73.0,63.5,55,73.1,14.3,47,73.2,36.7,48,73.2,-5.5,44,73.3,2.5,53,73.5,66.3,43,73.6,2.4,37,73.7,11.4,52,73.7,7.8,53,73.7,10.2,46,73.8,-74.9,55,74.1,13.5,41,74.1,-5.2,55,74.2,33.2,27,74.3,53.8,44,74.6,1.7,45,74.8,37.9,49,75.0,-10.3,54,75.0,-12.5,48,75.1,81.2,51,75.4,-20.1,49,75.4,-7.2,48,75.5,43.8,30,75.5,-26.3,50,75.6,41.1,37,75.7,-71.3,53,75.7,-49.2,54,75.8,21.6,46,75.9,60.4,40,76.1,-35.5,46,76.1,15.4,46,76.2,-49.6,50,76.4,-22.4,32,76.4,-57.5,47,76.5,59.0,52,76.6,41.2,32,76.7,51.6,50,76.7,-4.7,51,76.9,18.6,49,76.9,-63.4,52,77.0,20.4,53,77.0,-5.1,28,77.0,8.5,53,77.0,24.3,55,77.2,-4.5,51,77.3,-8.8,42,77.3,9.8,54,77.4,15.6,48,77.9,16.0,52,78.1,-11.9,44,78.1,73.9,54,78.2,-16.2,33,78.3,-12.9,44,78.3,2.9,45,78.4,38.5,48,78.4,-67.2,48,78.6,-8.2,2,78.7,5.2,55,78.9,32.7,50,78.9,-26.9,51,79.2,46.0,1,79.4,-34.9,48,79.4,-6.8,36,79.4,-13.5,55,79.5,33.4,45,79.8,33.7,54,79.8,40.1,47,79.8,2.6,53,79.8,22.1,50,79.8,-50.6,54,79.9,-13.2,43,80.0,-12.3,53,80.0,34.0,50,80.1,41.1,55,80.1,-21.2,47,80.4,-0.4,47,80.4,-24.8,51,80.5,41.8,52,80.6,79.2,51,80.7,3.5,50,80.9,57.5,52,80.9,-13.9,52,81.0,-7.8,41,81.1,17.4,50,81.1,-2.4,34,81.1,-0.9,51,81.2,37.4,50,81.2,1.8,49,81.3,6.3,16,81.6,28.6,16,81.6,-58.9,51,81.7,3.1,46,81.8,18.0,54,81.9,21.9,49,81.9,34.5,51,82.1,-20.8,28,82.3,25.2,55,82.4,-1.1,47,82.5,-47.1,55,82.5,63.1,54,82.7,5.9,42,82.8,-35.5,39,82.8,3.3,55,83.0,-76.3,52,83.0,-7.3,46,83.0,-0.3,22,83.1,18.6,43,83.1,17.1,55,83.2,-1.6,53,83.2,32.2,47,83.2,-17.8,26,83.2,-38.5,54,83.2,-64.2,53,83.4,-1.2,54,83.4,-62.5,38,83.6,3.8,53,83.7,9.5,44,83.8,-6.0,48,83.8,9.9,34,83.8,-5.4,50,83.8,-5.4,51,83.8,-5.4,50,83.8,-4.8,46,83.9,-5.9,28,83.9,24.0,54,83.9,-4.9,52,84.1,-1.2,17,84.2,9.3,41,84.4,21.1,30,84.4,-28.7,53,84.7,30.5,54,84.7,-2.6,38,84.7,-7.2,48,84.8,4.1,45,84.9,-34.1,26,84.9,25.9,52,85.0,-32.6,54,85.2,-1.9,17,85.2,-1.1,50,85.3,16.5,48,85.6,-34.7,53,85.6,1.5,49,86.1,-22.4,36,86.2,-65.7,43,86.5,49.8,55,86.5,-32.3,52,86.6,-46.6,53,86.7,-14.8,36,86.8,-51.1,38,86.9,17.7,55,86.9,13.9,53,86.9,-9.7,21,87.0,6.5,53,87.3,24.6,49,87.3,39.2,45,87.4,12.7,49,87.4,-14.5,55,87.5,-56.2,45,87.5,-66.9,51,87.6,-79.4,55,87.7,-52.1,52,87.7,-35.8,31,87.8,37.3,47,87.8,-20.9,38,87.8,-7.5,54,87.9,39.1,40,88.1,1.9,48,88.3,-33.8,49,88.3,27.6,46,88.5,-63.1,46,88.6,20.3,44,88.7,-52.6,53,88.7,55.7,50,88.7,59.9,52,88.8,7.4,4,88.9,-37.1,50,89.1,-14.2,37,89.4,-35.3,44,89.5,26.0,48,89.7,0.6,52,89.8,-9.6,50,89.8,-42.8,40,89.9,54.3,37,89.9,44.9,19,89.9,37.2,26,90.0,45.9,43,90.0,-3.1,45,90.5,-10.6,49,90.6,9.6,41,90.8,-26.3,50,90.9,19.7,51,91.0,20.1,46,91.0,23.3,42,91.1,-6.7,52,91.2,-16.5,49,91.5,-14.9,47,91.6,-23.1,55,91.6,38.5,54,91.7,-4.2,54,91.8,-62.2,50,91.9,-37.3,50,91.9,14.8,44,91.9,-19.2,53,92.0,-42.2,55,92.2,-68.8,51,92.2,-22.4,55,92.5,58.9,54,92.6,-74.8,51,92.6,-55.0,47,92.8,-65.6,50,93.0,-6.6,51,93.0,14.2,44,93.0,16.1,50,93.2,65.7,54,93.7,19.2,52,93.7,-6.3,40,93.7,22.5,33,93.8,29.5,43,93.9,16.1,53,93.9,60.0,54,93.9,-13.7,50,93.9,12.6,54,94.1,12.3,50,94.1,-35.1,44,94.3,9.9,54,94.4,-16.8,52,94.5,61.5,50,94.7,-9.4,54,94.7,69.3,48,94.9,59.0,44,94.9,-7.8,53,95.0,-2.9,49,95.1,-30.1,30,95.4,-11.8,55,95.4,53.5,53,95.5,-33.4,38,95.7,-18.0,20,95.7,22.5,29,95.9,4.6,44,96.0,-52.7,-6,96.0,-11.5,52,96.2,49.3,49,96.4,-69.7,54,96.7,58.4,52,96.8,0.3,52,97.0,-4.8,51,97.0,-32.6,45,97.2,-7.0,38,97.2,20.2,41,97.4,-56.9,52,97.5,-50.2,53,97.8,-12.4,52,98.0,11.5,52,98.0,-8.2,54,98.0,-23.4,43,98.1,-37.7,52,98.2,7.3,45,98.4,-1.2,51,98.5,-36.2,54,98.7,-53.0,44,98.8,-23.0,45,98.8,28.0,53,99.1,38.4,54,99.2,-19.3,40,99.4,16.4,19,99.4,-43.2,32,99.4,-32.3,52,99.5,-18.2,44,99.7,-48.2,50,99.7,39.9,53,99.8,-14.1,48,99.8,42.5,48,100.2,9.9,47,100.5,-9.2,52,100.6,17.6,52,100.8,44.5,50,101.0,25.1,31,101.0,13.2,45,101.1,-31.1,52,101.2,29.0,54,101.3,-16.7,-14,101.3,12.9,34,101.5,-14.8,53,101.6,59.4,49,101.6,79.6,54,101.7,43.6,52,101.7,57.2,53,101.7,-14.4,53,101.7,-51.3,54,101.8,8.0,48,101.8,-37.9,53,101.9,-9.0,51,101.9,48.8,52,102.0,2.4,45,102.0,-61.9,32,102.2,-15.1,54,102.5,-32.5,35,102.5,-53.6,44,102.5,-46.6,51,102.5,-50.6,29,102.7,41.8,50,102.7,-34.4,50,102.7,67.6,51,102.9,-71.0,54,102.9,21.8,53,103.2,34.0,36,103.3,59.4,53,103.4,-20.2,48,103.4,68.9,51,103.5,-24.2,39,103.5,-12.0,41,103.6,-1.1,54,103.7,13.2,47,103.9,-20.1,47,103.9,-22.9,53,104.0,-14.0,50,104.0,-17.1,44,104.1,-48.7,49,104.1,-79.4,54,104.3,58.4,44,104.4,-24.6,54,104.4,45.1,49,104.6,-34.1,51,104.7,-29.0,15,105.0,-67.9,52,105.0,77.0,46,105.2,-51.4,51,105.4,-27.9,35,105.5,-5.7,52,105.6,24.2,52,105.7,-4.2,50,105.8,-23.8,30,105.8,-59.2,55,105.9,11.0,51,105.9,-15.6,41,106.0,-49.6,49,106.0,-42.3,52,106.0,20.6,40,106.1,-56.7,51,106.7,-11.3,54,107.1,15.9,55,107.1,-26.4,18,107.2,-70.5,38,107.2,-39.7,48,107.6,-4.2,49,107.6,-27.5,55,107.7,-48.9,51,107.8,30.2,44,107.8,-0.3,54,107.9,39.3,49,108.0,-0.5,42,108.1,-40.5,53,108.1,-46.8,45,108.3,-45.2,49,108.3,16.2,51,108.3,51.4,55,108.4,-44.6,44,108.6,-26.4,44,108.6,3.1,54,108.7,-48.3,48,108.7,-26.8,40,108.8,-30.7,54,109.0,59.6,52,109.1,-15.6,55,109.1,-27.9,47,109.2,-23.3,48,109.2,-36.6,50,109.2,-68.0,40,109.3,-37.1,27,109.5,16.5,36,109.6,-36.7,46,109.6,49.5,50,109.6,-39.2,52,109.7,-36.7,51,109.7,-24.6,49,109.7,-25.0,44,109.7,-26.6,53,110.0,22.0,35,110.1,-52.3,55,110.2,-52.1,54,110.5,20.4,51,110.5,36.8,51,110.6,-19.0,49,110.8,-31.9,54,110.9,25.1,50,110.9,-27.8,54,110.9,-32.2,54,111.0,-29.3,24,111.0,40.7,52,111.2,-16.2,52,111.2,-31.8,54,111.2,11.7,54,111.4,9.3,50,111.4,27.8,38,111.6,-51.0,51,111.7,49.2,46,111.8,8.3,29,111.9,21.4,52,112.0,6.9,52,112.0,8.9,43,112.3,-38.8,54,112.3,31.8,42,112.3,-43.3,32,112.3,28.1,51,112.4,12.0,46,112.5,27.9,50,112.5,-23.0,48,112.5,49.7,54,112.7,-31.0,46,112.8,82.4,49,113.0,17.1,54,113.0,1.9,52,113.4,15.8,53,113.4,-14.5,48,113.5,-36.3,54,113.5,-22.3,44,113.6,-23.5,51,113.6,31.9,16,113.8,31.0,53,113.8,-28.4,46,113.9,-52.5,49,114.0,26.9,41,114.3,-4.1,51,114.3,-35.0,45,114.6,-25.4,47,114.7,-26.8,38,114.8,34.6,49,114.8,5.2,4,114.9,-38.3,48,114.9,17.7,50,115.1,-15.3,50,115.1,87.0,50,115.3,-9.6,39,115.3,-38.5,54,115.5,-72.6,39,115.7,-45.2,50,115.8,58.7,49,115.8,28.9,42,115.9,-28.4,46,115.9,-40.9,51,116.0,-29.0,39,116.0,50.4,53,116.0,25.8,53,116.1,24.4,36,116.3,-38.0,36,116.3,28.0,12,116.4,-34.2,54,116.5,-14.6,50,116.5,-6.8,55,116.5,18.5,49,116.6,10.8,52,116.7,37.5,52,116.9,-38.5,51,116.9,33.4,51,116.9,-46.6,52,117.0,-12.2,55,117.0,-25.9,44,117.1,-47.1,47,117.3,-24.9,53,117.3,-46.4,41,117.3,-24.9,33,117.4,-17.2,52,117.9,1.8,51,117.9,-13.9,52,118.1,-40.6,37,118.1,-34.7,50,118.2,-38.9,45,118.3,-36.4,54,118.3,-49.6,46,118.3,-48.1,42,118.4,26.8,50,118.5,-35.9,55,118.7,47.6,55,118.9,19.9,54,119.2,-53.0,35,119.2,-22.9,42,119.2,-43.5,54,119.3,-44.1,51,119.4,-30.3,48,119.5,-45.6,51,119.6,-49.2,45,119.6,2.2,53,119.8,-23.3,51,119.9,-39.3,52,119.9,-60.6,52,119.9,-3.7,49,120.0,-18.4,46,120.0,73.9,54,120.1,-63.6,48,120.3,-1.4,47,120.6,2.3,44,120.9,27.8,49,120.9,-40.0,22,121.1,-32.7,52,121.2,79.5,54,121.3,13.1,51,121.7,-45.3,50,121.8,-20.6,53,121.9,-24.3,28,121.9,21.6,53,122.0,-68.6,44,122.1,51.5,48,122.1,-3.0,44,122.3,-61.3,47,122.3,-19.2,44,122.4,-47.3,18,122.4,-44.1,52,122.4,-47.9,52,122.8,-12.9,47,122.8,-39.6,44,122.9,-43.0,47,122.9,-7.8,54,123.1,17.6,47,123.2,68.5,53,123.3,-15.8,50,123.4,-35.9,48,123.4,-47.0,51,123.5,-36.3,51,123.5,-40.3,44,123.8,-62.9,52,124.1,9.2,35,124.6,-65.6,51,124.6,-76.9,40,124.6,-36.7,44,125.0,-71.5,53,125.0,27.2,51,125.2,-77.5,43,125.3,-36.5,52,125.3,-33.1,48,125.5,-73.4,53,125.6,-59.5,19,125.6,-48.5,48,125.7,43.2,42,126.3,-24.0,53,126.4,-51.7,52,126.4,-3.9,39,126.4,-66.1,38,126.5,-42.2,54,126.5,7.6,51,126.9,-53.1,51,127.3,-47.9,53,127.4,-44.7,50,127.6,60.7,34,127.9,-19.6,54,127.9,18.1,53,128.2,20.4,53,128.7,65.1,55,128.7,-49.9,50,128.8,-58.2,53,128.8,-58.0,48,129.3,-62.9,54,129.4,-43.0,41,129.4,5.7,41,129.5,-26.3,52,129.7,3.3,44,129.8,-70.4,52,129.8,-22.7,50,129.8,-53.4,54,129.9,-29.6,49,130.0,-53.1,52,130.0,-12.5,50,130.0,-35.3,40,130.1,64.3,46,130.1,-52.9,36,130.1,-40.3,52,130.2,-59.8,43,130.2,-46.6,38,130.3,45.8,54,130.3,-47.3,47,130.3,-79.0,55,130.4,-15.9,49,130.5,-45.4,52,130.6,-48.1,55,130.6,-53.1,55,130.6,-53.1,48,130.8,3.4,43,130.8,21.5,47,130.9,-33.2,37,130.9,-49.8,52,130.9,-7.2,46,131.1,-42.6,40,131.2,18.2,39,131.2,-54.7,19,131.5,-46.0,39,131.6,-13.5,43,131.6,-45.9,54,131.7,28.8,40,131.7,-56.8,45,131.7,6.4,34,131.8,-1.9,53,132.1,5.8,44,132.3,-3.4,53,132.4,-40.3,55,132.4,-45.3,49,132.5,-32.8,52,132.6,-27.7,40,132.6,-46.5,51,132.6,-66.8,53,133.0,43.7,52,133.5,-47.5,53,133.6,30.6,54,133.8,-60.6,38,133.8,5.9,31,133.9,-27.7,49,133.9,27.9,52,134.0,11.6,54,134.1,-52.7,47,134.2,-85.7,54,134.2,32.9,54,134.2,-59.2,49,134.3,15.3,52,134.6,11.9,43,134.7,-47.2,52,134.8,48.0,31,134.9,-59.1,52,134.9,32.4,52,135.0,-41.3,44,135.2,41.8,40,135.4,-52.2,52,135.6,-66.4,40,135.6,67.6,47,135.7,24.5,54,135.9,47.2,36,136.0,-47.1,38,136.3,-72.6,45,136.4,48.5,55,136.4,-70.5,47,136.5,5.1,50,136.6,38.5,46,136.9,10.7,52,137.0,-43.4,22,137.0,29.7,54,137.0,-25.9,46,137.1,66.9,52,137.2,51.6,45,137.3,22.0,52,137.4,-8.8,55,137.6,67.1,48,137.7,63.5,47,137.7,-59.0,34,137.8,-44.9,50,137.8,-62.3,40,138.3,-69.7,17,138.5,43.2,53,138.6,-55.6,53,138.6,61.4,52,138.6,2.3,39,138.6,-43.2,52,138.8,14.9,54,138.9,-38.6,49,138.9,-37.4,46,139.0,56.7,53,139.0,54.0,48,139.1,-57.5,43,139.1,-44.3,51,139.2,-8.7,55,139.2,-6.4,52,139.2,-39.4,53,139.3,-59.3,22,139.3,-68.7,54,139.4,-74.9,53,139.5,-51.1,53,139.7,36.8,38,139.9,-12.0,48,140.1,-9.6,48,140.2,-62.4,48,140.3,34.4,31,140.4,-26.0,47,140.5,-55.0,25,140.8,-28.8,47,141.0,-80.8,53,141.2,26.2,45,141.6,-53.4,51,141.8,-71.6,55,141.8,-22.3,47,141.9,-8.7,20,141.9,-6.1,54,142.1,9.1,54,142.2,45.6,54,142.3,-2.8,46,142.3,-36.0,45,142.5,-26.6,55,142.5,-51.5,54,142.7,-40.5,36,142.8,-57.0,32,142.9,63.1,36,142.9,35.1,54,142.9,-73.1,55,142.9,23.0,43,143.0,11.3,50,143.0,9.7,51,143.0,-1.2,45,143.1,-40.6,54,143.2,51.7,32,143.3,-21.1,50,143.4,-49.0,51,143.5,-80.9,51,143.5,-51.3,50,143.6,36.4,45,143.6,-59.2,41,143.6,69.8,45,143.7,52.1,45,143.8,39.6,48,143.9,35.8,54,144.2,-49.4,43,144.3,81.3,43,144.3,-53.7,54,144.3,6.8,50,144.6,40.2,53,144.6,4.6,47,144.8,-61.3,45,145.0,-1.1,39,145.1,-14.3,51,145.2,-58.0,53,145.3,9.9,35,145.3,-23.6,48,145.6,-23.9,49,145.7,72.3,52,145.9,14.0,54,146.1,-27.8,48,146.3,-62.5,37,146.5,23.8,30,146.6,-76.8,54,146.6,57.1,51,146.8,-65.1,29,147.1,46.0,51,147.5,-45.7,51,147.7,59.0,38,147.9,-14.8,41,147.9,-46.5,46,148.0,24.4,53,148.0,54.1,46,148.1,-8.1,51,148.2,26.0,39,148.6,-25.9,49,148.7,-19.0,49,148.9,49.8,53,149.2,-54.6,35,149.4,41.1,51,149.6,12.4,53,149.7,-35.9,52,150.0,56.8,55,150.1,8.0,47,150.3,31.9,54,151.3,-13.1,46,151.5,-47.4,51,151.8,16.8,35,151.9,35.2,45,152.0,10.0,44,152.0,-0.4,45,152.1,12.0,14,152.2,-65.8,53,152.2,-51.8,48,152.5,-12.8,53,152.6,-12.4,36,153.3,-51.2,53,153.4,-66.4,52,153.4,-70.0,33,153.7,-42.1,38,154.1,29.3,55,154.2,13.7,54,154.2,23.4,34,154.3,-61.3,34,154.3,42.9,34,154.4,-8.1,52,154.9,-55.0,46,154.9,19.5,48,155.0,19.8,20,155.2,-56.0,45,155.6,-41.6,48,155.6,41.5,31,155.7,-66.9,50,155.9,-38.0,53,156.0,65.6,49,156.1,-74.0,40,156.5,33.8,47,156.5,-16.8,38,156.8,-31.1,43,156.9,-57.6,46,157.0,-58.7,38,157.0,36.7,42,157.2,-64.2,53,157.4,-2.7,52,157.6,-0.6,51,157.6,-72.0,47,157.7,56.0,48,157.8,-73.2,49,157.8,82.6,52,157.8,-53.7,49,158.0,-61.7,33,158.0,14.1,54,158.2,9.3,38,158.2,-47.0,50,158.3,40.4,47,158.5,-23.7,51,158.7,7.0,51,158.8,75.7,49,158.8,57.1,52,158.8,-39.6,55,158.9,-78.6,41,158.9,-57.6,44,159.1,-59.6,51,159.3,-27.4,49,159.3,-48.2,38,159.4,-58.7,55,159.4,-13.4,49,159.6,-16.9,49,159.7,32.0,47,159.7,-59.2,47,159.8,-55.6,43,160.5,65.7,51,160.6,-64.5,48,160.7,-59.2,54,160.7,-64.4,27,160.8,69.1,50,160.9,23.2,51,160.9,-60.6,46,160.9,46.2,52,161.0,-64.0,48,161.3,-80.5,55,161.4,-80.5,44,161.5,30.7,54,161.6,-64.5,53,161.6,18.9,55,161.6,14.2,55,161.6,-64.3,52,161.7,-49.4,27,161.7,-64.4,49,161.7,-17.3,54,161.7,-56.8,51,162.3,10.5,53,162.4,-16.2,31,163.1,-57.2,53,163.3,34.2,38,163.4,-20.1,52,163.4,-58.9,38,163.4,54.6,51,163.4,-2.1,54,163.5,43.2,47,163.9,24.7,43,163.9,33.5,50,164.2,-37.1,46,164.9,40.4,50,164.9,-18.3,41,165.0,-42.2,44,165.1,45.5,55,165.1,3.6,48,165.2,6.1,50,165.2,39.2,51,165.5,-2.5,47,165.5,56.4,23,165.6,20.2,44,165.9,61.8,18,166.2,-35.8,54,166.3,7.3,46,166.3,-27.3,49,166.6,-62.4,46,166.8,-42.6,52,167.1,-61.9,51,167.1,-59.0,39,167.2,-28.1,54,167.4,44.5,30,167.9,-22.8,45,168.1,-49.1,54,168.2,-60.3,46,168.2,-64.2,52,168.4,-0.1,54,168.5,20.5,26,168.6,15.4,33,168.8,23.1,46,169.0,13.3,53,169.2,-3.7,44,169.3,2.0,52,169.5,31.5,38,169.6,33.1,35,169.8,38.2,48,169.8,-14.8,36,170.3,-54.5,39,170.3,6.0,40,170.7,43.5,50,170.8,-36.2,50,170.8,-65.0,51,170.8,-18.8,51,171.0,10.5,40,171.0,1.4,54,171.2,-10.9,48,171.2,-17.7,41,171.4,-36.1,52,171.4,-64.0,52,171.6,-61.1,52,172.0,2.9,50,172.1,-42.7,51,172.3,39.3,53,172.6,-3.0,48,172.9,69.3,38,172.9,-59.4,51,173.0,-59.5,51,173.1,-29.3,49,173.1,61.1,55,173.2,-31.1,51,173.3,-31.9,35,173.4,-40.6,54,173.7,-54.3,46,173.7,-49.1,55,173.9,-63.0,31,174.0,-47.6,53,174.0,69.3,52,174.2,-9.8,47,174.2,-0.8,43,174.3,-61.3,51,174.4,-47.7,55,174.5,-61.8,52,174.6,8.1,52,174.7,-13.2,55,174.9,-65.4,50,175.1,-34.7,47,175.2,21.4,53,175.2,-62.1,49,175.3,34.2,53,175.4,-32.5,52,175.6,66.7,53,175.9,-62.5,50,176.2,-18.4,47,176.3,8.3,48,176.4,-66.7,36,176.4,-45.7,53,176.5,6.5,40,176.5,47.8,37,176.6,-61.2,41,176.6,-40.5,49,176.7,55.6,53,176.8,-57.7,54,177.0,8.2,53,177.0,20.2,45,177.1,-66.8,48,177.2,-26.7,51,177.3,14.6,21,177.4,-63.8,43,177.5,-70.2,50,177.7,1.8,36,177.8,-45.2,45,178.0,-65.2,49,178.2,-33.9,43,178.5,53.7,24,178.7,-25.7,53,179.0,-17.2,52,179.6,-56.3,54,179.9,-78.2,49,180.0,3.7,54,180.2,-19.7,53,180.2,6.6,46,180.5,43.0,52,180.8,-63.3,43,180.9,-42.4,52,181.1,-63.2,47,181.2,-68.3,53,181.2,-76.5,50,181.3,8.7,41,181.7,-64.6,41,182.0,-75.4,52,182.0,-50.7,45,182.1,-48.7,53,182.1,-50.7,26,182.1,-24.7,40,182.5,-22.6,30,182.8,-23.6,54,182.9,-52.4,40,183.0,77.6,51,183.5,-45.7,53,183.8,-58.7,28,183.9,57.0,33,184.0,-17.5,26,184.0,14.9,51,184.1,23.9,49,184.1,33.1,50,184.4,-68.0,41,184.6,-79.3,42,184.6,-64.0,41,184.7,75.2,55,184.7,-55.1,50,185.0,49.0,53,185.0,-0.7,39,185.1,3.3,50,185.1,-22.2,52,185.2,17.8,47,185.2,-13.6,51,185.3,-60.4,36,185.5,-67.5,52,185.6,25.8,48,185.7,-57.7,54,185.9,-35.4,53,186.0,51.6,48,186.1,26.1,52,186.5,39.0,50,186.6,27.3,49,186.6,-51.5,48,186.6,-63.1,8,186.7,28.3,44,186.7,26.8,50,186.9,-59.0,54,187.0,-50.2,39,187.1,-39.0,54,187.2,25.9,53,187.4,24.1,55,187.5,-16.5,29,187.5,58.4,54,187.5,69.2,50,187.8,24.6,55,187.8,-57.1,16,187.9,-59.4,55,188.0,-16.2,43,188.1,-72.1,38,188.4,69.8,38,188.4,33.2,54,188.4,41.4,42,188.4,-9.5,55,188.6,-23.4,26,188.7,70.0,50,188.7,22.6,48,188.8,18.4,50,188.9,-41.0,51,189.3,-69.1,27,189.4,-27.1,54,189.4,-48.5,38,189.8,21.1,55,189.8,-8.0,47,190.0,-40.0,46,190.3,-13.0,52,190.4,-49.0,22,190.4,-1.4,27,190.5,10.2,49,190.5,-59.7,49,190.6,-48.8,47,190.7,-63.1,53,191.0,-28.3,55,191.3,45.4,54,191.4,7.7,52,191.4,-61.0,47,191.6,-68.1,30,191.6,-56.5,46,191.7,16.6,51,191.9,66.8,54,191.9,-59.7,12,192.3,83.4,54,192.7,-34.0,49,192.9,27.5,49,193.3,-48.9,43,193.3,21.2,49,193.4,-40.2,42,193.5,56.0,18,193.6,-9.5,48,193.6,-57.2,40,193.7,-57.2,51,193.7,-59.1,46,193.7,-85.1,54,193.8,-42.9,55,193.9,65.4,52,193.9,3.4,34,194.0,-56.8,53,194.0,38.3,29,194.3,-51.2,52,194.7,17.4,48,195.0,66.6,54,195.1,30.8,49,195.2,56.4,49,195.5,11.0,28,195.6,-71.5,36,195.9,-49.5,48,196.4,35.8,52,196.6,-48.5,47,196.7,-49.9,43,196.8,27.6,48,197.0,-10.7,52,197.0,-65.3,54,197.3,-23.1,49,197.5,-5.5,44,197.5,17.5,43,197.8,-43.4,52,198.0,27.9,42,198.0,-16.2,50,198.0,-37.8,48,198.1,-59.9,46,198.4,40.2,49,198.5,-19.9,53,198.6,-59.1,49,198.8,-67.9,48,199.0,-19.9,52,199.2,9.4,52,199.2,-31.5,51,199.3,-66.8,49,199.3,13.7,53,199.4,40.6,47,199.4,5.5,48,199.6,49.7,51,199.6,-18.3,47,199.7,-23.2,30,200.1,-36.7,28,200.2,-52.7,55,200.7,-61.0,45,200.8,-17.7,54,201.0,54.9,22,201.0,-64.5,45,201.3,-74.9,50,201.3,-11.2,10,201.3,55.0,40,201.3,-64.5,53,201.5,-39.8,51,201.7,-12.7,53,201.9,-16.0,48,202.1,13.8,50,202.1,59.9,54,202.4,-51.2,50,202.8,-39.4,39,203.0,-6.3,47,203.2,-10.2,52,203.5,3.7,49,203.6,49.0,47,203.7,-0.6,34,203.7,37.2,49,204.3,71.2,55,204.4,36.3,48,204.9,52.9,55,205.0,-53.5,23,205.2,54.7,46,205.4,-8.7,50,205.4,-54.6,50,205.5,-58.8,54,205.8,3.5,54,206.4,-33.0,42,206.5,-12.4,55,206.7,-51.4,46,206.7,-36.3,52,206.8,17.5,45,206.9,-17.9,54,206.9,49.3,18,206.9,-50.3,55,207.4,-34.5,42,207.4,15.8,40,207.4,-41.7,34,207.4,-42.5,35,207.4,21.3,49,207.5,-18.1,50,207.9,64.7,46,207.9,34.4,48,208.0,-33.0,43,208.0,-52.8,53,208.3,-31.9,48,208.7,18.4,27,208.7,-1.5,52,208.9,-47.3,26,209.1,27.5,50,209.4,-63.7,47,209.6,-42.1,38,209.6,-25.0,52,209.7,-44.8,39,210.4,1.5,42,210.4,-45.6,43,210.6,-27.4,55,211.0,-60.4,6,211.1,64.4,37,211.5,-41.2,44,211.6,-26.7,32,211.7,-36.4,21,211.7,-9.3,55,212.0,43.9,51,212.1,49.5,53,212.2,77.5,48,212.5,-53.4,47,212.6,25.1,48,212.7,-16.3,49,213.0,69.4,52,213.1,2.4,50,213.2,-27.3,51,213.2,-10.3,42,213.4,51.8,45,213.7,10.1,53,213.7,-57.1,50,213.9,19.2,0,214.0,-6.0,41,214.0,51.4,48,214.1,46.1,42,214.5,35.5,48,214.6,-81.0,49,214.8,-13.4,45,214.8,13.0,54,214.9,-46.1,36,214.9,-2.3,51,214.9,16.3,48,215.0,-61.3,52,215.1,-56.4,43,215.1,-37.9,40,215.2,-45.2,48,215.6,-80.1,51,215.7,-58.5,48,215.8,-39.5,44,215.8,-27.8,48,215.8,8.4,49,216.0,5.8,51,216.2,-24.8,53,216.3,51.9,40,216.5,-45.2,46,216.5,-45.4,43,216.6,19.2,54,216.7,-83.7,43,216.9,75.7,42,217.0,-29.5,50,217.1,-2.2,48,217.2,-6.9,54,217.6,-49.5,54,218.0,30.4,36,218.0,38.3,30,218.2,-50.5,44,218.7,29.7,45,218.9,-42.2,23,219.3,-46.1,54,219.5,-49.4,40,219.7,44.4,54,219.9,-60.8,14,219.9,-60.8,0,220.2,16.4,45,220.3,13.7,38,220.4,8.2,49,220.5,-47.4,23,220.5,-37.8,40,220.6,-65.0,32,220.8,-5.7,39,220.9,26.5,48,220.9,-35.2,41,221.2,-35.2,49,221.2,27.1,24,221.3,17.0,46,221.3,-62.9,54,221.5,-25.4,52,221.6,1.9,37,221.8,-52.4,52,221.9,-26.1,52,222.0,-79.0,38,222.3,-14.1,53,222.6,-28.0,44,222.6,37.3,55,222.7,-16.0,52,222.7,74.2,21,222.7,-16.0,28,222.8,-2.3,49,222.8,19.1,45,222.9,59.3,55,222.9,-43.6,43,223.2,-37.8,50,223.6,-24.6,53,223.9,-60.1,52,223.9,-33.9,53,224.1,-52.8,54,224.2,-62.8,51,224.2,-11.4,55,224.3,-4.3,45,224.4,65.9,46,224.5,-76.7,54,224.6,-43.1,27,224.8,-42.1,31,225.2,-8.5,49,225.5,40.4,35,225.5,25.0,48,225.7,2.1,44,225.7,-32.6,54,225.9,47.7,48,226.0,-25.3,32,226.1,26.9,45,226.2,-64.0,52,226.3,-47.1,39,226.3,-41.1,51,226.6,54.6,52,226.7,-16.3,52,226.8,24.9,49,227.2,-45.3,41,227.8,-55.3,54,228.0,-48.7,39,228.1,-19.8,45,228.1,-52.1,34,228.2,-44.5,48,228.6,29.2,53,228.7,-31.5,49,228.7,67.3,52,228.8,4.9,53,228.9,33.3,35,229.0,-41.5,52,229.2,-61.0,50,229.3,-9.4,26,229.3,71.8,50,229.4,-58.8,41,229.4,-63.6,48,229.5,-30.1,44,229.6,-47.9,43,229.7,-60.5,54,229.7,-68.7,29,229.8,1.8,50,230.2,71.8,30,230.3,0.7,54,230.3,-40.6,32,230.5,-36.3,36,230.5,32.9,54,230.5,-47.9,50,230.7,-44.7,34,230.8,-36.9,45,230.8,30.3,50,230.8,-59.3,45,231.0,-10.3,49,231.1,37.4,43,231.2,-39.7,54,231.2,59.0,33,231.3,-38.7,46,231.4,15.4,52,231.6,34.3,55,231.8,-36.8,55,232.0,29.1,37,232.2,1.8,52,232.4,-46.7,53,232.7,40.8,50,232.9,77.3,50,232.9,-73.4,54,232.9,40.9,50,233.2,-19.7,55,233.2,31.4,41,233.2,-1.2,55,233.5,-10.1,46,233.6,-9.2,52,233.7,-28.0,51,233.7,26.7,22,233.7,10.5,38,233.8,-41.2,28,233.8,39.0,51,233.9,-14.8,39,234.0,-45.0,46,234.1,-44.4,54,234.1,10.0,53,234.2,-66.3,41,234.3,-28.1,36,234.5,40.4,52,234.5,-42.6,43,234.7,-29.8,37,234.7,-52.4,54,234.7,-19.3,54,234.8,36.6,46,234.9,-34.4,47,235.1,-23.8,50,235.3,-44.7,46,235.4,19.7,45,235.4,12.8,53,235.5,-19.7,48,235.7,-37.4,52,235.7,-34.7,48,235.7,26.3,38,235.7,52.4,55,236.0,77.8,43,236.0,-15.7,54,236.1,6.4,26,236.5,-1.8,54,236.5,15.4,36,236.6,7.4,44,236.7,62.6,52,237.2,18.1,41,237.4,26.1,46,237.4,-3.4,35,237.6,2.2,52,237.7,4.5,37,237.7,-33.6,40,237.7,-25.8,46,237.8,35.7,48,237.8,-3.1,51,237.8,21.0,47,238.2,42.5,46,238.3,-20.2,50,238.4,-25.3,46,238.5,-16.7,41,238.5,-24.5,54,238.5,-24.0,54,238.6,20.3,54,238.7,43.1,54,238.8,-63.4,28,238.9,-68.6,51,238.9,37.9,54,239.1,15.7,38,239.2,-29.2,39,239.2,-34.0,51,239.4,26.9,41,239.4,54.7,50,239.5,-14.3,50,239.6,-24.8,54,239.7,-26.1,29,239.9,-41.7,50,240.0,-38.4,34,240.1,-16.5,55,240.1,-22.6,23,240.3,33.3,54,240.3,17.8,51,240.4,29.9,50,240.5,58.6,40,240.6,22.8,48,240.7,46.0,47,240.8,-49.2,46,240.8,-25.9,50,240.9,-38.6,49,240.9,-57.8,46,241.1,-11.4,42,241.4,-19.8,26,241.4,-19.8,49,241.6,67.8,54,241.6,-45.2,47,241.6,-36.8,42,241.7,-20.7,39,241.9,-20.9,43,242.0,17.0,50,242.0,-26.3,54,242.2,44.9,42,242.2,36.5,47,242.5,-3.5,54,242.5,-33.5,55,242.7,75.9,55,242.8,-29.4,51,243.0,-19.5,40,243,-10.1,49,243.0,-8.5,54,243.1,-27.9,46,243.3,5.0,55,243.4,-54.6,50,243.5,-11.8,52,243.6,-3.7,27,243.7,33.9,52,243.8,-47.4,51,243.9,-63.7,39,243.9,-8.4,55,244.2,-53.8,54,244.3,-50.1,50,244.3,59.8,54,244.4,75.8,50,244.6,-28.6,48,244.6,-4.7,32,244.8,-42.7,54,244.9,46.3,39,245.0,-50.2,40,245.0,39.7,55,245.1,-78.7,47,245.1,-78.7,53,245.2,-24.2,46,245.3,-25.6,29,245.5,69.1,53,245.5,19.2,37,245.5,1.0,48,245.5,30.9,49,245.6,33.8,52,245.6,-49.6,53,245.6,33.7,54,246.0,61.5,27,246.0,-39.2,54,246.0,-20.0,45,246.1,-37.6,54,246.2,-29.7,54,246.4,14.0,46,246.4,-23.4,46,246.8,-18.5,42,246.8,-47.6,45,246.9,-7.6,52,247.0,-8.4,46,247.0,-64.1,53,247.0,68.8,49,247.1,-70.1,49,247.1,0.7,54,247.2,41.9,48,247.4,-26.4,11,247.4,-46.2,54,247.6,-25.1,48,247.6,21.5,28,247.6,20.5,52,247.7,-61.6,52,247.7,2.0,38,247.8,-16.6,43,247.8,-34.7,42,247.9,-41.8,53,248.0,-21.5,44,248.2,11.5,48,248.4,-78.9,39,248.5,-44.0,49,248.5,42.4,42,248.6,-71.0,55,248.9,-65.5,55,249.0,-28.2,28,249.1,52.9,51,249.1,-35.3,42,249.1,-42.9,55,249.3,-10.6,25,249.5,56.0,53,249.7,48.9,49,250.2,64.6,48,250.3,31.6,28,250.4,-17.7,49,250.7,38.9,35,250.8,-77.5,42,251.3,56.8,48,251.5,8.6,52,251.5,82.0,42,251.7,-67.1,51,251.7,-39.4,55,251.9,5.2,52,252.2,-69.0,19,252.3,46.0,48,252.4,-59.0,38,252.5,-10.8,46,252.5,-34.3,23,252.6,7.2,55,252.9,-41.2,52,252.9,24.7,50,253.0,-38.0,30,253.1,-38.0,36,253.2,31.7,53,253.5,-42.4,47,253.5,10.2,44,253.5,-41.8,55,253.6,-42.4,36,253.6,-6.2,52,253.7,21.0,54,253.8,18.4,54,254.0,65.1,49,254.3,-33.3,55,254.4,9.4,32,254.7,-56.0,31,254.9,-53.2,41,255.1,30.9,39,255.3,-4.2,48,255.4,33.6,53,255.5,-32.1,50,255.8,14.1,50,255.8,-53.2,53,256.2,-34.1,48,256.3,54.5,49,256.3,12.7,49,257.0,35.9,54,257.2,65.7,32,257.4,40.8,51,257.4,-10.5,54,257.6,-15.7,24,257.7,-44.6,51,258.0,-43.2,33,258.1,10.6,53,258.7,14.4,28,258.8,24.8,31,258.8,36.8,32,258.8,-26.6,43,259.2,-0.4,47,259.3,33.1,48,259.4,37.3,46,259.5,-24.3,51,259.7,10.9,50,259.8,-46.6,55,260.0,25.5,54,260.1,18.1,50,260.2,32.5,54,260.2,-12.8,43,260.2,24.5,51,260.3,-21.1,44,260.5,-67.8,48,260.5,-25.0,33,260.5,-70.1,54,260.8,-47.5,52,260.8,-28.1,53,260.9,37.1,42,261.1,-44.2,51,261.3,-55.5,28,261.3,-56.4,33,261.5,-50.6,52,261.6,-24.2,42,261.6,4.1,43,261.7,-5.1,45,261.7,-45.8,53,261.8,-29.9,43,262.2,0.3,54,262.6,-1.1,53,262.6,52.3,28,262.7,26.1,44,262.7,-37.3,27,262.8,-60.7,36,262.9,-24.0,48,263.0,-49.9,28,263.0,68.1,51,263.0,55.2,49,263.1,86.6,44,263.1,55.2,49,263.4,-37.1,16,263.7,12.6,21,263.7,61.9,52,263.9,-46.5,46,264.1,-38.6,43,264.2,48.6,54,264.2,68.8,48,264.3,-43.0,19,264.4,-15.4,35,264.5,-8.1,46,264.5,-54.5,52,264.9,46.0,38,265.1,-49.4,48,265.4,-12.9,42,265.5,72.1,46,265.6,-39.0,24,265.9,-21.7,49,265.9,4.6,28,266.0,-51.8,51,266.4,-64.7,36,266.6,27.7,34,266.9,-27.8,45,266.9,-40.1,30,267.0,2.7,38,267.2,25.6,51,267.3,50.8,50,267.3,-31.7,48,267.4,77.0,50,267.5,-37.0,32,267.5,-40.1,48,268.3,40.0,52,268.4,56.9,37,268.8,72.0,54,268.9,26.1,55,269.1,37.3,39,269.2,51.5,22,269.2,-44.3,48,269.2,-4.1,54,269.4,29.2,37,269.4,-41.7,49,269.6,30.2,44,269.8,-9.8,33,269.8,-30.3,50,269.9,-23.8,47,270.0,16.8,47,270.1,4.4,48,270.1,-3.7,46,270.2,2.9,39,270.4,21.6,43,270.4,1.3,44,270.6,20.8,52,270.7,-24.3,54,270.8,-8.2,48,271.3,-29.6,47,271.4,2.5,40,271.5,-30.4,30,271.5,22.2,50,271.7,-50.1,36,271.7,-43.4,49,271.8,30.6,50,271.8,8.7,46,271.8,9.6,37,271.9,43.5,50,271.9,28.8,38,272.0,36.4,55,272.0,-28.5,46,272.1,-63.7,43,272.2,20.8,44,272.2,20.0,51,272.6,-62.0,55,272.7,3.3,55,272.8,-46.0,45,272.9,-23.7,50,273.0,31.4,50,273.3,-41.3,55,273.4,-21.1,38,273.5,64.4,50,273.6,-21.7,55,273.8,-20.7,53,274.0,-44.2,54,274.3,-56.0,54,274.4,-36.8,31,274.5,-27.0,47,274.8,7.3,54,274.8,24.4,53,275.0,36.1,43,275.0,-15.8,54,275.1,22.0,49,275.2,71.3,42,275.2,3.4,48,275.2,-29.8,27,275.3,28.9,51,275.3,72.7,36,275.3,-2.9,32,275.4,49.1,50,275.5,23.3,54,275.6,-38.7,51,275.7,17.8,52,275.7,-36.7,53,275.8,-61.5,44,275.9,-75.0,55,275.9,-8.9,47,275.9,21.8,38,276.0,58.8,50,276.0,-34.4,18,276.1,39.5,51,276.1,-44.1,52,276.3,-20.5,48,276.5,65.6,48,276.7,-48.1,54,276.7,-46.0,35,276.8,0.2,52,277.0,-25.4,28,277.2,-49.1,41,277.3,-14.6,47,277.4,-2.0,54,277.8,-33.0,54,277.8,-62.3,46,277.9,-18.4,51,277.9,-45.9,49,278.0,-45.8,51,278.1,-39.7,52,278.1,57.0,48,278.2,-14.9,55,278.2,30.6,55,278.4,-42.3,46,278.5,-24.0,55,278.5,52.4,54,278.5,-33.0,53,278.8,-11.0,51,278.8,-8.2,38,279.1,9.1,54,279.2,33.5,54,279.2,6.7,54,279.2,38.8,0,279.9,-43.2,54,280.6,-9.1,47,280.7,55.5,50,280.8,-71.4,40,280.9,-8.3,49,280.9,-38.3,51,281.1,-35.6,49,281.1,39.7,47,281.1,39.6,46,281.2,37.6,43,281.2,2.1,50,281.2,-39.7,54,281.4,-64.9,48,281.4,-27.0,32,281.4,20.5,42,281.4,74.1,52,281.5,26.7,48,281.6,-22.4,54,281.6,75.4,54,281.8,18.2,43,281.8,-4.7,42,281.9,-5.7,54,281.9,-40.4,52,282.2,-43.7,55,282.4,-20.3,52,282.5,32.6,52,282.5,33.4,35,282.8,59.4,46,283.1,-62.2,42,283.1,21.4,54,283.2,-52.1,52,283.3,50.7,49,283.5,-22.7,49,283.6,71.3,48,283.6,36.9,42,283.7,-15.6,51,283.7,22.6,46,283.7,-87.6,53,283.7,41.6,55,283.8,-22.7,50,283.8,-26.3,20,283.8,43.9,41,284.1,4.2,46,284.1,4.2,50,284.1,-42.7,54,284.2,-37.3,54,284.2,-67.2,44,284.3,32.9,52,284.3,-5.8,48,284.3,-20.7,50,284.4,-21.1,35,284.6,17.4,53,284.6,-52.9,48,284.7,-60.2,51,284.7,-37.1,48,284.7,32.7,32,284.8,13.6,53,284.9,15.1,40,284.9,26.2,53,285.0,32.1,49,285.1,50.5,54,285.4,46.9,50,285.4,-5.7,40,285.7,-29.9,26,285.7,-3.7,54,285.8,-42.1,47,286.1,-31.0,55,286.2,-21.7,38,286.2,53.4,54,286.2,-4.0,54,286.4,13.9,30,286.6,-4.9,34,286.6,-52.3,52,286.6,-37.1,42,286.7,-27.7,33,286.7,11.1,51,286.8,36.1,52,286.9,32.5,52,287.1,-40.5,46,287.2,6.1,52,287.3,76.6,51,287.4,-37.9,41,287.4,-21.0,29,287.5,-68.4,53,287.5,-39.3,41,287.9,56.9,51,288.1,67.7,31,288.2,-7.9,54,288.4,2.3,51,288.4,39.1,44,288.5,57.7,50,288.9,-25.3,49,288.9,73.4,44,289.1,21.4,48,289.1,-45.5,54,289.1,38.1,44,289.3,53.4,38,289.4,-19.0,49,289.4,23.0,55,289.5,11.6,53,289.6,1.1,51,290.1,-5.4,50,290.1,-0.9,55,290.2,65.7,46,290.4,-17.8,39,290.4,-16.0,45,290.7,-44.5,40,290.7,26.3,52,290.7,-54.4,50,290.8,-44.8,43,291.0,-40.6,40,291.0,29.6,50,291.2,11.9,52,291.3,-24.5,50,291.4,19.8,51,291.4,3.1,34,291.4,-24.0,54,291.5,36.3,52,291.6,0.3,46,292.2,24.7,44,292.4,51.7,38,292.5,-27.0,55,292.7,-2.8,50,292.7,28.0,30,292.7,28.0,51,292.9,34.5,47,293.1,69.7,47,293.5,7.4,44,293.6,19.8,50,293.7,42.4,53,293.7,29.5,54,293.8,-10.6,51,293.8,-48.1,49,294.1,50.2,45,294.2,44.7,52,294.2,-24.9,46,294.2,-1.3,44,294.2,-7.0,49,294.4,-14.3,55,294.4,-4.6,54,294.8,5.4,52,294.8,30.2,47,294.9,42.8,54,295.0,18.0,44,295.2,-16.3,53,295.2,45.5,51,295.3,17.5,44,295.6,-16.1,51,295.6,11.8,53,295.9,-15.5,55,295.9,25.8,55,296.1,37.4,49,296.2,45.1,29,296.6,10.6,27,296.6,-19.8,49,296.6,33.7,50,296.8,18.5,37,297.0,-56.4,53,297.0,70.3,38,297.2,19.1,50,297.4,-72.5,54,297.6,38.7,52,297.7,53.0,50,297.7,-59.2,54,297.7,8.9,8,297.7,-10.8,54,297.8,10.4,51,297.8,22.6,49,298.0,-39.9,53,298.1,1.0,39,298.3,57.5,51,298.4,24.1,46,298.6,8.5,47,298.8,-41.9,41,298.8,6.4,37,298.9,52.4,49,299.0,-26.3,47,299.0,38.5,50,299.0,58.8,50,299.1,11.4,53,299.1,35.1,39,299.2,-27.2,45,299.3,-58.9,52,299.3,40.4,55,299.5,-15.5,50,299.7,19.5,35,299.7,-26.2,48,299.9,-35.3,44,300.0,-34.7,53,300.0,37.0,52,300.0,17.5,53,300.1,-72.9,40,300.3,27.8,47,300.3,50.1,51,300.4,64.8,52,300.4,-59.4,50,300.5,-66.9,53,300.5,24.9,52,300.7,-27.7,44,300.7,67.9,45,300.9,-37.9,48,301.1,-32.1,50,301.3,20.0,51,301.4,62.0,54,301.6,36.0,54,301.7,23.6,51,301.8,-52.9,49,302.2,-66.2,36,302.2,77.7,44,302.4,36.8,49,302.8,-36.1,53,302.8,-0.8,32,303.3,-1.0,54,303.3,46.8,48,303.3,56.6,43,303.4,46.7,38,303.6,28.7,52,303.6,15.2,49,303.6,36.8,49,303.8,25.6,48,303.9,47.7,40,303.9,23.5,52,303.9,27.8,45,304.2,24.7,53,304.2,40.4,53,304.4,-12.5,43,304.4,38.0,48,304.5,-12.5,36,304.7,35.0,51,304.8,-19.1,53,305.2,-12.8,48,305.3,-14.8,30,305.5,24.4,55,305.6,40.3,22,305.8,5.3,53,306.0,32.2,44,306.4,-56.7,19,306.8,-18.2,51,307.1,81.4,54,307.2,-17.8,48,307.3,30.4,40,307.4,63.0,42,307.4,-2.9,49,307.5,49.0,49,307.8,49.2,54,307.9,75.0,52,308.3,11.3,40,308.5,35.3,46,308.5,-44.5,51,308.5,13.0,54,308.8,14.7,46,308.9,-60.6,48,309.2,-2.5,49,309.4,14.6,36,309.4,-47.3,31,309.4,-61.5,49,309.5,11.4,54,309.6,-1.1,43,309.6,21.2,48,309.6,24.1,51,309.8,10.1,51,309.8,-15.0,52,309.9,0.5,52,309.9,15.9,38,310.0,-60.5,51,310.0,-18.1,52,310.1,-33.4,55,310.4,45.3,12,310.5,-66.8,51,310.6,50.3,54,310.9,15.1,44,311.0,-51.9,45,311.2,25.3,49,311.2,-66.2,34,311.3,61.8,34,311.3,57.6,45,311.4,30.7,42,311.5,-25.3,41,311.6,34.0,25,311.6,-39.2,55,311.7,16.1,52,311.7,16.1,43,311.8,34.4,49,311.9,36.5,45,311.9,80.6,54,311.9,-9.5,38,311.9,-5.0,44,312.1,-44.0,51,312.2,46.1,48,312.3,-68.8,54,312.4,-46.2,49,312.5,-33.8,49,312.5,44.1,51,312.9,-51.6,51,313.0,-26.9,41,313.0,27.1,46,313.2,-9.0,47,313.3,44.4,48,313.3,45.2,55,313.4,-39.8,53,313.5,33.4,55,313.6,28.1,50,313.7,-58.5,37,313.9,13.7,52,314.2,-9.7,55,314.3,41.2,39,314.6,22.3,53,314.8,4.3,53,314.8,4.3,52,315.0,47.5,47,315.3,46.2,54,315.3,-32.3,47,315.7,-38.6,53,316.1,-19.9,48,316.2,-77.0,51,316.2,43.9,37,316.3,-54.7,52,316.5,-17.2,41,316.6,-32.3,52,316.7,47.6,46,316.7,38.7,52,316.8,-25.0,45,317.1,-21.2,53,317.2,-89.0,54,317.4,-11.4,45,317.6,10.1,47,318.2,30.2,32,318.3,-39.4,52,318.3,-27.6,54,318.3,-70.1,51,318.6,10.0,45,318.7,38.0,37,318.9,-20.7,52,318.9,-15.2,53,319.0,5.2,39,319.4,39.4,42,319.5,34.9,44,319.5,-32.2,47,319.5,-18.0,54,319.6,43.9,50,319.6,62.6,24,319.8,64.9,52,320.0,-53.4,44,320.2,-40.8,48,320.5,19.8,41,320.6,-16.8,43,320.7,6.8,52,321.0,-20.9,54,321.0,-12.9,55,321.3,-3.6,55,321.6,-65.4,42,321.7,-22.4,38,321.7,48.8,53,321.8,-42.5,55,321.8,37.1,53,321.9,27.6,54,321.9,66.8,54,322.2,70.6,32,322.2,-21.8,45,322.2,-69.5,55,322.4,46.5,52,322.5,23.6,45,322.9,-5.6,29,323.0,-41.2,53,323.5,45.6,40,323.7,38.5,49,324.2,40.4,50,324.3,-19.5,45,324.4,-7.9,47,324.4,19.3,55,324.5,62.1,48,324.9,2.2,51,325.0,-16.7,37,325.0,43.3,51,325.4,-77.4,37,325.4,-14.0,52,325.5,71.3,46,325.5,-23.3,52,325.5,51.2,47,325.6,5.7,53,325.7,-18.9,47,325.8,72.3,52,325.9,58.8,42,326.0,28.7,45,326.0,9.9,24,326.1,17.4,43,326.2,25.6,41,326.2,-33.0,44,326.3,-9.1,51,326.4,61.1,42,326.5,22.9,53,326.7,49.3,42,326.8,-16.1,28,326.9,-30.9,50,327.5,30.2,51,327.5,17.3,53,327.7,-82.7,53,328.3,25.9,51,328.3,-13.6,51,328.5,-37.4,30,329.1,-37.3,54,329.2,63.6,51,329.5,-55.0,44,329.8,73.2,50,329.8,-38.4,55,330.2,-28.5,54,330.8,-56.8,47,330.8,-2.2,47,330.9,64.6,43,331.0,63.1,53,331.2,-0.9,53,331.3,62.8,53,331.3,62.3,51,331.4,5.1,49,331.4,-0.3,30,331.5,45.0,51,331.5,-39.5,45,331.6,-13.9,43,331.8,25.3,38,332.1,-47.0,17,332.1,-33.0,45,332.1,-34.0,50,332.5,72.3,48,332.5,-34.0,54,332.5,33.2,43,332.5,-32.5,49,332.5,6.2,35,332.7,-11.6,54,332.7,58.2,34,332.8,50.8,54,332.9,59.4,50,333.0,56.8,52,333.0,60.8,54,333.2,34.6,53,333.3,86.1,53,333.5,39.7,45,333.6,-21.1,53,333.6,-27.8,54,333.8,57.0,42,333.9,-41.3,48,334.0,37.7,41,334.1,-41.6,51,334.2,-12.8,53,334.2,-7.8,42,334.5,-77.5,55,334.6,-53.6,54,334.6,-60.3,29,335.0,-80.4,51,335.0,-7.8,54,335.1,5.8,54,335.3,46.5,46,335.3,28.3,48,335.4,12.2,48,335.4,-21.6,51,335.4,-1.4,39,335.9,52.2,44,336.1,49.5,46,336.2,-72.3,53,336.2,-57.8,53,336.3,1.4,48,336.5,70.8,55,336.8,-65.0,45,337.0,4.7,48,337.2,-39.1,55,337.2,-0.0,36,337.3,58.4,41,337.3,-43.5,40,337.4,47.7,43,337.4,-43.7,41,337.5,78.8,54,337.6,43.1,45,337.7,-10.7,48,337.8,50.3,38,337.9,-32.3,43,338.3,-62.0,49,338.7,-20.7,52,338.8,-0.1,40,338.9,73.6,51,339.3,51.5,46,339.4,-4.2,50,339.7,56.8,51,339.7,63.6,52,339.8,39.1,49,340.1,44.3,45,340.2,-27.0,42,340.4,10.8,34,340.4,40.2,52,340.4,29.3,48,340.7,-46.9,21,340.8,30.2,29,340.9,-41.4,48,340.9,-18.8,47,341.0,41.8,51,341.4,-53.5,48,341.5,-81.4,41,341.6,23.6,40,341.7,12.2,42,341.9,83.2,48,341.9,-19.6,52,342.1,-51.3,35,342.4,-13.6,40,342.4,66.2,35,342.4,55.9,54,342.5,24.6,35,342.6,-80.1,53,342.8,-39.2,54,343.0,43.3,50,343.1,9.8,52,343.1,-32.9,45,343.2,-7.6,37,343.6,84.3,47,343.7,-15.8,33,343.8,8.8,49,344.0,-32.5,42,344.1,49.7,50,344.3,48.7,53,344.4,20.8,54,344.4,-29.6,12,344.9,1.0,54,345.0,56.9,51,345.2,-52.8,41,345.5,42.3,36,345.7,42.8,51,345.9,-34.7,51,345.9,67.2,52,345.9,28.1,24,346.0,3.8,45,346.0,50.1,46,346.2,-54.0,54,346.2,15.2,25,346.3,-7.7,54,346.7,59.4,48,346.7,-23.7,45,346.7,-43.5,43,346.8,9.4,45,346.8,25.5,48,346.9,46.4,53,347.0,75.4,44,347.2,2.1,54,347.4,-21.2,37,347.4,8.7,50,347.5,-22.5,47,347.5,9.8,54,347.6,-45.2,39,347.9,8.7,52,348.1,49.4,45,348.6,-6.0,42,349.0,-9.1,42,349.2,-7.7,49,349.3,3.3,37,349.4,-58.2,40,349.4,49.0,48,349.5,-9.2,44,349.7,68.1,48,349.7,-32.5,44,349.7,-9.6,50,349.8,-13.5,52,349.8,-13.5,52,349.9,48.6,54,350.1,5.4,50,350.2,23.7,46,350.5,31.8,54,350.7,-15.0,52,350.7,-20.1,40,350.8,12.3,51,351.2,62.3,50,351.3,23.4,44,351.5,-20.6,44,351.7,1.3,50,352.0,6.4,43,352.0,-87.5,55,352.3,12.8,45,352.5,58.5,49,352.8,39.2,52,353.2,-37.8,44,353.3,-20.9,47,353.4,22.5,53,353.5,31.3,50,353.8,-42.6,47,354.4,46.5,38,354.5,-45.5,47,354.5,18.4,55,354.5,43.3,43,354.8,50.5,54,354.8,77.6,32,354.9,-14.2,50,355.0,5.6,41,355.1,44.3,42,355.2,-32.1,53,355.4,-18.0,54,355.4,-17.8,48,355.5,1.8,45,355.6,-15.4,53,355.7,-14.5,45,355.8,10.3,51,356.0,29.4,49,356.1,-18.3,52,356.5,-18.7,53,356.5,46.4,50,356.6,3.5,50,356.8,58.7,49,356.8,-50.2,52,357.0,67.8,50,357.0,-2.8,55,357.2,62.2,54,357.2,-28.1,46,357.8,-18.9,52,358.0,-82.0,51,358.1,19.1,51,358.2,10.9,53,358.6,57.5,45,359.4,-64.3,50,359.4,25.1,46,359.7,-3.6,49,359.7,-52.7,51,359.8,55.8,49,359.8,6.9,40,360.0,-65.6,45],"n":[[101.3,-16.7,"Sírius",-1.44],[96.0,-52.7,"Canopus",-0.62],[213.9,19.2,"Arcturus",-0.05],[279.2,38.8,"Vega",0.03],[79.2,46.0,"Capella",0.08],[78.6,-8.2,"Rigel",0.18],[88.8,7.4,"Betelgeuse",0.45],[297.7,8.9,"Altair",0.76],[69.0,16.5,"Aldebaran",0.87],[247.4,-26.4,"Antares",1.06],[201.3,-11.2,"Spica",0.98],[116.3,28.0,"Pol·lux",1.16],[310.4,45.3,"Deneb",1.25],[344.4,-29.6,"Fomalhaut",1.17],[38.0,89.3,"Polaris",1.97],[186.6,-63.1,"Acrux",0.77],[152.1,12.0,"Regulus",1.36],[114.8,5.2,"Procyon",0.4]],"l":{"And":[[[31.0,42.3],[17.4,35.6],[9.8,30.9],[2.1,29.1]],[[14.3,23.4],[11.8,24.3],[9.6,29.3],[9.8,30.9],[9.2,33.7],[354.5,43.3],[345.5,42.3]],[[354.5,43.3],[355.1,44.3],[354.4,46.5]],[[17.4,35.6],[14.2,38.5],[12.5,41.1],[17.4,47.2],[24.5,48.6]],[[355.1,44.3],[356.5,46.4]]],"Ant":[[[142.3,-36.0],[156.8,-31.1],[164.2,-37.1]]],"Aps":[[[222.0,-79.0],[245.1,-78.7],[250.8,-77.5],[248.4,-78.9]]],"Aqr":[[[311.9,-9.5],[313.2,-9.0],[322.9,-5.6],[331.4,-0.3],[335.4,-1.4],[337.2,-0.0],[338.8,-0.1],[343.2,-7.6],[349.5,-9.2],[347.4,-21.2]],[[322.9,-5.6],[331.6,-13.9]],[[331.4,-0.3],[334.2,-7.8]],[[337.2,-0.0],[336.3,1.4]],[[350.7,-20.1],[349.5,-9.2],[355.4,-17.8]]],"Aql":[[[296.6,10.6],[297.7,8.9],[298.8,6.4],[302.8,-0.8],[298.1,1.0],[291.4,3.1],[286.4,13.9],[297.7,8.9],[291.4,3.1],[286.6,-4.9]]],"Ara":[[[261.3,-56.4],[262.8,-60.7],[252.4,-59.0],[254.7,-56.0],[254.9,-53.2],[263.0,-49.9],[261.3,-55.5]]],"Ari":[[[42.5,27.3],[31.8,23.5],[28.7,20.8],[28.4,19.3]]],"Aur":[[[89.9,44.9],[79.2,46.0],[76.6,41.2],[74.2,33.2],[81.6,28.6],[89.9,37.2],[89.9,44.9],[89.9,54.3],[79.2,46.0],[75.5,43.8],[75.6,41.1]]],"Boo":[[[206.8,17.5],[208.7,18.4],[213.9,19.2],[218.0,30.4],[218.0,38.3],[225.5,40.4],[228.9,33.3],[221.2,27.1],[213.9,19.2],[220.3,13.7]],[[218.0,38.3],[214.1,46.1],[213.4,51.8],[216.3,51.9],[214.1,46.1]]],"Cae":[[[67.7,-45.0],[70.1,-41.9],[70.5,-37.1],[76.1,-35.5]]],"Cam":[[[74.3,53.8],[75.9,60.4],[73.5,66.3],[57.6,71.3],[57.4,65.5],[52.3,59.9]],[[73.5,66.3],[94.7,69.3],[105.0,77.0]]],"Cnc":[[[134.6,11.9],[131.2,18.2],[130.8,21.5],[131.7,28.8]],[[131.2,18.2],[124.1,9.2]]],"CVn":[[[194.0,38.3],[188.4,41.4]]],"CMa":[[[95.7,-18.0],[101.3,-16.7],[105.8,-23.8],[107.1,-26.4],[105.4,-27.9],[104.7,-29.0],[95.1,-30.1]],[[111.0,-29.3],[107.1,-26.4]],[[101.3,-16.7],[104.0,-17.1],[105.9,-15.6],[103.5,-12.0],[104.0,-17.1]]],"CMi":[[[114.8,5.2],[111.8,8.3]]],"Cap":[[[304.4,-12.5],[305.3,-14.8],[307.2,-17.8],[311.5,-25.3],[313.0,-26.9],[321.7,-22.4],[326.8,-16.1],[325.0,-16.7],[320.6,-16.8],[316.5,-17.2],[304.4,-12.5]]],"Car":[[[99.4,-43.2],[96.0,-52.7],[138.3,-69.7],[153.4,-70.0],[160.7,-64.4],[158.0,-61.7],[154.3,-61.3],[139.3,-59.3],[125.6,-59.5],[119.2,-53.0],[122.4,-47.3],[131.2,-54.7],[139.3,-59.3]],[[160.7,-64.4],[166.6,-62.4],[167.1,-61.9],[168.2,-60.3],[167.1,-59.0],[163.4,-58.9],[158.0,-61.7]]],"Cas":[[[28.6,63.7],[21.5,60.2],[14.2,60.7],[10.1,56.5],[2.3,59.1]]],"Cen":[[[170.3,-54.5],[182.1,-50.7],[187.0,-50.2],[190.4,-49.0],[205.0,-53.5],[208.9,-47.3],[207.4,-42.5],[207.4,-41.7],[211.7,-36.4],[218.9,-42.2],[224.8,-42.1]],[[207.4,-41.7],[200.1,-36.7]],[[219.9,-60.8],[205.0,-53.5],[211.0,-60.4]],[[187.0,-50.2],[182.9,-52.4],[172.9,-59.4]]],"Cep":[[[307.4,63.0],[311.3,61.8],[319.6,62.6],[325.9,58.8],[333.8,57.0],[332.7,58.2],[337.3,58.4],[342.4,66.2],[354.8,77.6],[322.2,70.6],[319.6,62.6]],[[322.2,70.6],[342.4,66.2]]],"Cet":[[[40.8,3.2],[39.0,5.6],[37.0,8.5],[41.2,10.1],[44.9,8.9],[45.6,4.1],[40.8,3.2],[39.9,0.3],[34.8,-3.0],[27.9,-10.3],[26.0,-15.9],[10.9,-18.0],[4.9,-8.8],[17.1,-10.2],[21.0,-8.2],[27.9,-10.3]]],"Cha":[[[124.6,-76.9],[158.9,-78.6],[161.3,-80.5],[184.6,-79.3],[179.9,-78.2],[158.9,-78.6]]],"Cir":[[[229.4,-58.8],[220.6,-65.0],[230.8,-59.3]]],"Col":[[[95.5,-33.4],[87.7,-35.8],[84.9,-34.1],[82.8,-35.5]],[[87.7,-35.8],[89.8,-42.8]]],"Com":[[[197.5,17.5],[198.0,27.9],[186.7,28.3]]],"CrA":[[[284.7,-37.1],[286.6,-37.1],[287.4,-37.9],[287.5,-39.3],[287.1,-40.5],[285.8,-42.1],[282.4,-43.4],[278.4,-42.3]]],"CrB":[[[233.2,31.4],[232.0,29.1],[233.7,26.7],[235.7,26.3],[237.4,26.1],[239.4,26.9],[240.4,29.9]]],"Crv":[[[182.1,-24.7],[182.5,-22.6],[184.0,-17.5],[187.5,-16.5],[188.6,-23.4],[182.5,-22.6]]],"Crt":[[[174.2,-9.8],[171.2,-10.9],[169.8,-14.8],[164.9,-18.3],[167.9,-22.8],[170.8,-18.8],[171.2,-17.7],[176.2,-18.4],[179.0,-17.2]],[[169.8,-14.8],[171.2,-17.7]]],"Cru":[[[191.9,-59.7],[183.8,-58.7]],[[186.6,-63.1],[187.8,-57.1]]],"Cyg":[[[318.2,30.2],[311.6,34.0],[305.6,40.3],[296.2,45.1],[292.4,51.7],[289.3,53.4]],[[310.4,45.3],[305.6,40.3],[299.1,35.1],[292.7,28.0]]],"Del":[[[308.3,11.3],[309.4,14.6],[309.9,15.9],[311.7,16.1],[310.9,15.1],[309.4,14.6]]],"Dor":[[[64.0,-51.5],[68.5,-55.0],[83.4,-62.5],[86.2,-65.7],[88.5,-63.1],[83.4,-62.5],[76.4,-57.5],[68.5,-55.0]]],"Dra":[[[268.4,56.9],[269.2,51.5],[262.6,52.3],[263.1,55.2],[268.4,56.9],[288.1,67.7],[275.2,71.3],[257.2,65.7],[246.0,61.5],[240.5,58.6],[231.2,59.0],[211.1,64.4],[188.4,69.8],[172.9,69.3]],[[275.2,71.3],[275.3,72.7]],[[288.1,67.7],[297.0,70.3]]],"Equ":[[[319.0,5.2],[318.6,10.0],[317.6,10.1]]],"Eri":[[[77.0,-5.1],[71.4,-3.3],[69.1,-3.4],[63.0,-6.8],[59.5,-13.5],[56.5,-12.1],[55.8,-9.8],[53.2,-9.5],[44.1,-8.9],[41.0,-13.9],[41.3,-18.6],[45.6,-23.6],[49.9,-21.8],[53.4,-21.6],[56.7,-23.2],[68.9,-30.6],[66.0,-34.0],[64.5,-33.8],[57.4,-36.2],[54.3,-40.3],[50.0,-43.1],[44.6,-40.3],[40.2,-39.9],[36.7,-47.7],[34.1,-51.5],[29.0,-51.6],[24.4,-57.2]]],"For":[[[48.0,-29.0],[42.3,-32.4],[31.1,-29.3]]],"Gem":[[[93.7,22.5],[95.7,22.5],[101.0,25.1],[107.8,30.2],[113.6,31.9],[116.3,28.0],[114.0,26.9],[110.0,22.0],[106.0,20.6],[99.4,16.4],[101.3,12.9]],[[110.0,22.0],[109.5,16.5]]],"Gru":[[[345.2,-52.8],[342.1,-51.3],[340.7,-46.9],[337.4,-43.7],[332.1,-47.0],[340.7,-46.9]],[[337.3,-43.5],[333.9,-41.3],[331.5,-39.5],[328.5,-37.4]]],"Her":[[[245.5,19.2],[247.6,21.5],[250.3,31.6],[250.7,38.9],[248.5,42.4],[244.9,46.3],[242.2,44.9],[238.2,42.5]],[[250.3,31.6],[255.1,30.9]],[[250.7,38.9],[258.8,36.8]],[[269.1,37.3],[260.9,37.1],[258.8,36.8],[255.1,30.9],[258.8,24.8],[266.6,27.7],[269.4,29.2],[271.9,28.8]],[[258.7,14.4],[247.6,21.5]]],"Hor":[[[63.5,-42.3],[40.6,-50.8],[39.4,-52.5],[40.2,-54.5],[45.9,-59.7],[44.7,-64.1]]],"Hya":[[[131.7,6.4],[132.1,5.8],[130.8,3.4],[129.7,3.3],[129.4,5.7],[131.7,6.4],[133.8,5.9],[138.6,2.3],[145.0,-1.1],[141.9,-8.7],[147.9,-14.8],[152.6,-12.4],[156.5,-16.8],[162.4,-16.2],[173.3,-31.9],[178.2,-33.9],[199.7,-23.2],[211.6,-26.7],[222.6,-28.0]]],"Hyi":[[[6.4,-77.3],[56.8,-74.2],[39.9,-68.3],[35.4,-68.7],[28.7,-67.6],[29.7,-61.6]]],"Ind":[[[309.4,-47.3],[311.0,-51.9],[313.7,-58.5],[329.5,-55.0],[320.0,-53.4],[309.4,-47.3]]],"Lac":[[[335.9,52.2],[337.8,50.3],[337.4,47.7],[335.3,46.5],[337.6,43.1],[340.1,44.3],[337.4,47.7],[336.1,49.5],[335.9,52.2]],[[337.6,43.1],[333.5,39.7],[334.0,37.7]]],"Leo":[[[152.1,12.0],[151.8,16.8],[155.0,19.8],[168.5,20.5],[177.3,14.6],[168.6,15.4],[152.1,12.0]],[[155.0,19.8],[154.2,23.4],[148.2,26.0],[146.5,23.8]]],"LMi":[[[151.9,35.2],[156.5,33.8],[163.3,34.2],[157.0,36.7],[151.9,35.2],[143.6,36.4]]],"Lep":[[[91.5,-14.9],[89.1,-14.2],[86.7,-14.8],[83.2,-17.8],[78.2,-16.2],[76.4,-22.4],[82.1,-20.8],[86.1,-22.4],[87.8,-20.9]],[[78.3,-12.9],[78.2,-16.2],[79.9,-13.2]]],"Lib":[[[226.0,-25.3],[222.7,-16.0],[229.3,-9.4],[233.9,-14.8],[234.3,-28.1],[234.7,-29.8]],[[222.7,-16.0],[233.9,-14.8]]],"Lup":[[[237.7,-33.6],[234.9,-34.4],[230.5,-36.3],[230.3,-40.6],[224.6,-43.1],[220.5,-47.4],[228.1,-52.1],[229.6,-47.9],[230.7,-44.7],[233.8,-41.2],[240.0,-38.4],[241.6,-36.8]],[[230.3,-40.6],[233.8,-41.2]]],"Lyn":[[[94.9,59.0],[104.3,58.4],[111.7,49.2],[125.7,43.2],[135.2,41.8],[139.7,36.8],[140.3,34.4]]],"Lyr":[[[281.2,37.6],[281.1,39.6],[279.2,38.8],[281.2,37.6],[283.6,36.9],[284.7,32.7],[282.5,33.4],[281.2,37.6]]],"Men":[[[92.6,-74.8],[83.0,-76.3],[73.8,-74.9],[75.7,-71.3]]],"Mic":[[[312.5,-33.8],[312.1,-44.0],[320.2,-40.8],[319.5,-32.2],[315.3,-32.3],[312.5,-33.8]]],"Mon":[[[115.3,-9.6],[122.1,-3.0],[108.0,-0.5],[97.2,-7.0],[93.7,-6.3]],[[108.0,-0.5],[102.0,2.4],[95.9,4.6],[98.2,7.3],[100.2,9.9]]],"Mus":[[[176.4,-66.7],[184.4,-68.0],[189.3,-69.1],[191.6,-68.1],[195.6,-71.5],[188.1,-72.1],[189.3,-69.1]]],"Nor":[[[241.6,-45.2],[246.8,-47.6],[245.0,-50.2],[240.8,-49.2],[241.6,-45.2]]],"Oct":[[[216.7,-83.7],[341.5,-81.4],[325.4,-77.4],[216.7,-83.7]]],"Oph":[[[269.8,-9.8],[267.0,2.7],[265.9,4.6],[263.7,12.6],[254.4,9.4],[247.7,2.0],[243.6,-3.7],[244.6,-4.7],[249.3,-10.6],[257.6,-15.7]],[[254.4,9.4],[249.3,-10.6],[247.8,-16.6],[246.8,-18.5],[246.0,-20.0],[246.4,-23.4]],[[265.9,4.6],[257.6,-15.7],[260.5,-25.0],[261.8,-29.9]]],"Ori":[[[91.9,14.8],[88.6,20.3],[91.0,20.1],[93.0,14.2],[90.6,9.6],[88.8,7.4],[81.3,6.3],[73.7,10.2]],[[74.6,1.7],[73.6,2.4],[72.8,5.6],[72.5,7.0],[72.7,8.9],[73.7,10.2],[74.1,13.5],[76.1,15.4],[77.4,15.6]],[[78.6,-8.2],[81.1,-2.4],[83.0,-0.3],[81.3,6.3],[83.8,9.9],[88.8,7.4],[85.2,-1.9],[86.9,-9.7]],[[85.2,-1.9],[84.1,-1.2],[83.0,-0.3]]],"Pav":[[[306.4,-56.7],[311.2,-66.2],[302.2,-66.2],[283.1,-62.2],[275.8,-61.5],[272.1,-63.7],[266.4,-64.7],[280.8,-71.4],[300.1,-72.9],[311.2,-66.2],[321.6,-65.4]]],"Peg":[[[332.5,33.2],[340.8,30.2],[345.9,28.1],[2.1,29.1],[3.3,15.2],[346.2,15.2],[341.7,12.2],[340.4,10.8],[332.5,6.2],[326.0,9.9]],[[346.2,15.2],[345.9,28.1],[342.5,24.6],[341.6,23.6],[331.8,25.3],[326.2,25.6]]],"Per":[[[56.1,32.3],[58.5,31.9],[59.7,35.8],[59.5,40.0],[56.3,42.6],[55.7,47.8],[54.1,48.2],[51.1,49.9],[46.2,53.5],[42.7,55.9],[43.6,52.8],[47.3,49.6],[47.4,44.9],[47.0,41.0],[47.8,39.6],[46.3,38.8],[44.7,39.7],[44.9,41.0],[47.0,41.0]],[[61.6,50.4],[63.7,48.4],[62.2,47.7],[55.7,47.8]],[[47.3,49.6],[41.0,49.2],[25.9,50.7]]],"Phe":[[[6.6,-42.3],[16.5,-46.7],[22.1,-43.3],[22.8,-49.1],[17.1,-55.2],[16.5,-46.7],[2.4,-45.7],[6.6,-42.3]]],"Pic":[[[102.0,-61.9],[87.5,-56.2],[86.8,-51.1]]],"Psc":[[[18.4,24.6],[17.9,30.1],[19.9,27.3],[18.4,24.6],[17.9,21.0],[22.9,15.3],[26.3,9.2],[30.5,2.8],[28.4,3.2],[25.4,5.5],[22.5,6.1],[18.4,7.6],[15.7,7.9],[12.2,7.6],[359.8,6.9],[355.0,5.6],[352.0,6.4],[350.1,5.4],[349.3,3.3],[351.7,1.3],[355.5,1.8],[356.6,3.5],[355.0,5.6]],[[349.3,3.3],[346.0,3.8]]],"PsA":[[[340.2,-27.0],[344.4,-29.6],[344.0,-32.5],[343.1,-32.9],[337.9,-32.3],[332.1,-33.0],[326.2,-33.0],[326.9,-30.9],[332.1,-33.0],[340.2,-27.0]]],"Pup":[[[99.4,-43.2],[109.3,-37.1],[113.8,-28.4],[114.7,-26.8],[117.3,-24.9],[119.2,-22.9],[121.9,-24.3],[120.9,-40.0],[122.4,-47.3]],[[117.3,-24.9],[117.0,-25.9],[116.0,-29.0],[113.8,-28.4]]],"Pyx":[[[120.9,-40.0],[130.0,-35.3],[130.9,-33.2],[132.6,-27.7]]],"Ret":[[[63.6,-62.5],[64.1,-59.3],[59.7,-61.4],[56.0,-64.8],[63.6,-62.5]]],"Sge":[[[295.0,18.0],[296.8,18.5],[299.7,19.5]],[[295.3,17.5],[296.8,18.5]]],"Sgr":[[[274.4,-36.8],[276.0,-34.4],[275.2,-29.8],[277.0,-25.4],[273.4,-21.1]],[[290.7,-44.5],[291.0,-40.6],[285.7,-29.9],[281.4,-27.0],[277.0,-25.4]],[[298.8,-41.9],[299.9,-35.3],[299.0,-26.3],[294.2,-24.9],[291.3,-24.5],[288.9,-25.3],[283.8,-26.3],[281.4,-27.0],[275.2,-29.8],[271.5,-30.4],[276.0,-34.4],[285.7,-29.9],[286.7,-27.7],[283.8,-26.3],[286.2,-21.7],[287.4,-21.0],[289.4,-19.0],[290.4,-17.8],[290.4,-16.0]],[[286.2,-21.7],[284.4,-21.1],[283.5,-22.7],[283.8,-26.3]]],"Sco":[[[239.7,-26.1],[240.1,-22.6],[241.4,-19.8]],[[240.1,-22.6],[245.3,-25.6],[247.4,-26.4],[249.0,-28.2],[252.5,-34.3],[253.0,-38.0],[253.6,-42.4],[258.0,-43.2],[264.3,-43.0],[266.9,-40.1],[265.6,-39.0],[263.4,-37.1]]],"Scl":[[[14.7,-29.4],[357.2,-28.1],[349.7,-32.5],[353.2,-37.8]]],"Sct":[[[278.8,-8.2],[281.8,-4.7],[280.6,-9.1],[277.3,-14.6],[278.8,-8.2]]],"Ser":[[[257.6,-15.7],[264.4,-15.4],[269.8,-9.8],[270.8,-8.2],[275.3,-2.9],[284.1,4.2]]],"Sex":[[[152.0,-0.4],[148.1,-8.1],[157.4,-2.7],[157.6,-0.6]]],"Tau":[[[84.4,21.1],[69.0,16.5],[67.2,15.9],[64.9,15.6],[65.7,17.5],[67.2,19.2],[81.6,28.6]],[[64.9,15.6],[60.2,12.5],[51.8,9.7],[60.8,6.0]],[[51.8,9.7],[51.2,9.0],[54.2,0.4]]],"Tel":[[[272.8,-46.0],[276.7,-46.0],[277.2,-49.1]]],"Tri":[[[28.3,29.6],[32.4,35.0],[34.3,33.8],[28.3,29.6]]],"TrA":[[[252.2,-69.0],[238.8,-63.4],[229.7,-68.7],[252.2,-69.0]]],"Tuc":[[[334.6,-60.3],[349.4,-58.2],[7.9,-63.0],[5.0,-64.9],[360.0,-65.6],[336.8,-65.0],[334.6,-60.3]]],"UMa":[[[183.9,57.0],[165.9,61.8],[165.5,56.4],[178.5,53.7],[183.9,57.0],[193.5,56.0],[201.0,54.9],[206.9,49.3]],[[178.5,53.7],[176.5,47.8],[169.6,33.1],[169.5,31.5]],[[176.5,47.8],[167.4,44.5],[155.6,41.5]],[[167.4,44.5],[154.3,42.9]],[[165.9,61.8],[142.9,63.1],[127.6,60.7],[147.7,59.0],[165.5,56.4]],[[165.5,56.4],[148.0,54.1],[143.2,51.7],[134.8,48.0]],[[135.9,47.2],[143.2,51.7]]],"UMi":[[[236.0,77.8],[244.4,75.8],[230.2,71.8],[222.7,74.2],[236.0,77.8],[251.5,82.0],[263.1,86.6],[38.0,89.3]]],"Vel":[[[131.2,-54.7],[140.5,-55.0],[149.2,-54.6],[161.7,-49.4],[153.7,-42.1],[142.7,-40.5],[137.0,-43.4],[122.4,-47.3]]],"Vir":[[[176.5,6.5],[177.7,1.8],[185.0,-0.7],[190.4,-1.4],[197.5,-5.5],[201.3,-11.2],[214.0,-6.0],[220.8,-5.7]],[[195.5,11.0],[193.9,3.4],[190.4,-1.4]],[[197.5,-5.5],[203.7,-0.6],[210.4,1.5],[221.6,1.9]]],"Vol":[[[135.6,-66.4],[126.4,-66.1],[122.0,-68.6],[109.2,-68.0],[107.2,-70.5],[122.0,-68.6],[135.6,-66.4]]],"Vul":[[[289.1,21.4],[292.2,24.7],[298.4,24.1],[300.3,27.8],[303.9,27.8]]]},"c":{"And":[0.8,43,"Andromeda"],"Ant":[156,-36,"Antlia"],"Aps":[240,-74,"Apus"],"Aqr":[337.5,-5,"Aquarius"],"Aql":[291,8,"Aquila"],"Ara":[258,-56,"Ara"],"Ari":[42,22,"Aries"],"Aur":[82.5,37,"Auriga"],"Boo":[223.5,35,"Boötes"],"Cae":[73.5,-42,"Caelum"],"Cam":[84,72,"Camelopardalis"],"Cnc":[128.2,27,"Cancer"],"CVn":[192,43,"Canes Venatici"],"CMa":[97.5,-26,"Canis Major"],"CMi":[109.5,5,"Canis Minor"],"Cap":[315,-22,"Capricornus"],"Car":[144,-66,"Carina"],"Cas":[354,55.5,"Cassiopeia"],"Cen":[199.5,-40,"Centaurus"],"Cep":[337.5,71,"Cepheus"],"Cet":[28.5,-5,"Cetus"],"Cha":[189,-81,"Chamaeleon"],"Cir":[217.5,-67,"Circinus"],"Col":[85.5,-39,"Columba"],"Com":[193.5,24,"Coma Berenices"],"CrA":[282,-40,"Corona Austrina"],"CrB":[238.5,32,"Corona Borealis"],"Crv":[186,-19.5,"Corvus"],"Crt":[174.8,-15,"Crater"],"Cru":[193.5,-62,"Crux"],"Cyg":[307.5,50,"Cygnus"],"Del":[309,6,"Delphinus"],"Dor":[76.5,-64,"Dorado"],"Dra":[268.5,64,"Draco"],"Equ":[320.2,11.5,"Equuleus"],"Eri":[52.5,-18,"Eridanus"],"For":[40.5,-28,"Fornax"],"Gem":[107.2,23.5,"Gemini"],"Gru":[342,-41.5,"Grus"],"Her":[253.5,35,"Hercules"],"Hor":[51,-52,"Horologium"],"Hya":[150,-22,"Hydra"],"Hyi":[34.5,-72,"Hydrus"],"Ind":[318,-55.5,"Indus"],"Lac":[342,47,"Lacerta"],"Leo":[159,15,"Leo"],"LMi":[157.5,30,"Leo Minor"],"Lep":[88.5,-25,"Lepus"],"Lib":[231,-26,"Libra"],"Lup":[228.8,-35,"Lupus"],"Lyn":[121.5,49,"Lynx"],"Lyr":[279,30,"Lyra"],"Men":[82.5,-80,"Mensa"],"Mic":[316.5,-37,"Microscopium"],"Mon":[114.8,-6,"Monoceros"],"Mus":[195,-73,"Musca"],"Nor":[243,-52,"Norma"],"Oct":[300,-80,"Octans"],"Oph":[258,3,"Ophiuchus"],"Ori":[84,13,"Orion"],"Pav":[297,-62,"Pavo"],"Peg":[334.5,16,"Pegasus"],"Per":[66,45,"Perseus"],"Phe":[16.5,-43,"Phoenix"],"Pic":[82.5,-50,"Pictor"],"Psc":[19.5,15,"Pisces"],"PsA":[333,-29,"Piscis Austrinus"],"Pup":[111,-46,"Puppis"],"Pyx":[132,-24,"Pyxis"],"Ret":[55.5,-61,"Reticulum"],"Sge":[291,18,"Sagitta"],"Sgr":[292.5,-34,"Sagittarius"],"Sco":[249,-38,"Scorpius"],"Scl":[1.5,-33,"Sculptor"],"Sct":[282,-12.5,"Scutum"],"Ser":[280.5,3,"Serpens Cauda"],"Sex":[157.5,-7,"Sextans"],"Tau":[54,15,"Taurus"],"Tel":[277.5,-54,"Telescopium"],"Tri":[27,34,"Triangulum"],"TrA":[240,-67.5,"Triangulum Australe"],"Tuc":[348,-64,"Tucana"],"UMa":[165,48,"Ursa Major"],"UMi":[226.5,68,"Ursa Minor"],"Vel":[143.2,-46,"Vela"],"Vir":[199.5,-4,"Virgo"],"Vol":[111,-73,"Volans"],"Vul":[295.5,21,"Vulpecula"]}};
+/* =====================================================================
+   7) ALTRES SISTEMES PLANETARIS (dades: NASA Exoplanet Archive i publicacions; mateixa escala per a tots)
+   ===================================================================== */
+var EXO=[
+ {name:'Proxima Centauri',ox:-62,star:{r:0.6,col:0xff6a3a,tag:'Estrella (nana vermella, M5,5 V)',
+   rows:[['Distància','4,25 anys llum'],['Constel·lació','Centaure'],['Massa','≈ 0,12 masses solars'],['Radi','≈ 0,14 radis solars'],['Temperatura','≈ 3.050 K']],
+   fact:'L\'estrella més propera al Sol. Orbita molt lluny de la parella Alfa Centauri A i B.'},
+  pl:[{n:'b',a:0.04848,P:11.18465,r:0.26,gas:false,col:[150,120,96],
+       rows:[['Radi','no mesurat (estimat entre 0,94 i 1,4 R⊕)'],['Massa mínima','≈ 1,06 masses terrestres'],['Període orbital','11,19 dies'],['Distància a l\'estrella','0,0485 UA'],['Mètode','velocitat radial (2016)']],
+       fact:'El planeta més proper al sistema solar que coneixem. Està dins de la zona on podria haver-hi aigua líquida, però no sabem si té atmosfera.'},
+      {n:'d',a:0.0289,P:5.122,r:0.2,gas:false,col:[130,112,100],
+       rows:[['Radi','no mesurat'],['Massa mínima','≈ 0,26 masses terrestres'],['Període orbital','5,12 dies'],['Distància a l\'estrella','0,0289 UA'],['Mètode','velocitat radial (2025)']],
+       fact:'Un món molt lleuger, d\'un quart de la massa de la Terra, i molt a prop de la seva estrella.'}]},
+ {name:'Kepler-186',ox:0,star:{r:0.8,col:0xff9a52,tag:'Estrella (nana vermella, M1 V)',
+   rows:[['Constel·lació','Cigne'],['Radi','≈ 0,52 radis solars'],['Temperatura','≈ 3.880 K'],['Planetes','5 de confirmats']],
+   fact:'Una estrella freda i petita observada pel telescopi Kepler. Els cinc planetes es van descobrir pel mètode dels trànsits.'},
+  pl:[{n:'b',a:0.0378,P:3.8867907,r:0.2,gas:false,col:[160,100,70],rows:[['Radi','≈ 1,07 radis terrestres'],['Massa','≈ 1,2 masses terrestres (estimada)'],['Període orbital','3,89 dies'],['Distància a l\'estrella','0,038 UA'],['Mètode','trànsit (2014)']],fact:'El més proper a l\'estrella dels cinc, amb un any de menys de quatre dies.'},
+      {n:'c',a:0.0574,P:7.267302,r:0.23,gas:false,col:[150,105,80],rows:[['Radi','≈ 1,25 radis terrestres'],['Massa','≈ 2,1 masses terrestres (estimada)'],['Període orbital','7,27 dies'],['Distància a l\'estrella','0,057 UA'],['Mètode','trànsit (2014)']],fact:'Un planeta lleugerament més gran que la Terra.'},
+      {n:'d',a:0.0861,P:13.342996,r:0.26,gas:false,col:[140,110,90],rows:[['Radi','≈ 1,4 radis terrestres'],['Massa','≈ 2,5 masses terrestres (estimada)'],['Període orbital','13,34 dies'],['Distància a l\'estrella','0,086 UA'],['Mètode','trànsit (2014)']],fact:'El més gran dels cinc segons les estimacions de radi.'},
+      {n:'e',a:0.1216,P:22.407704,r:0.24,gas:false,col:[130,110,100],rows:[['Radi','≈ 1,27 radis terrestres'],['Massa','≈ 2,2 masses terrestres (estimada)'],['Període orbital','22,41 dies'],['Distància a l\'estrella','0,12 UA'],['Mètode','trànsit (2014)']],fact:'Orbita a 0,12 UA, molt per dins de l\'òrbita de Mercuri.'},
+      {n:'f',a:0.432,P:129.9444,r:0.22,gas:false,col:[110,120,140],rows:[['Radi','≈ 1,17 radis terrestres'],['Massa','≈ 1,4 masses terrestres (estimada)'],['Període orbital','129,9 dies'],['Distància a l\'estrella','0,43 UA'],['Mètode','trànsit (2014)']],fact:'Va ser el primer planeta de mida terrestre trobat a la zona habitable d\'una altra estrella, l\'any 2014.'}]},
+ {name:'51 Pegasi',ox:62,star:{r:1.0,col:0xfff2c4,tag:'Estrella (tipus solar, G2 IV)',
+   rows:[['Distància','≈ 50 anys llum'],['Constel·lació','Pegàs'],['Radi','≈ 1,3 radis solars'],['Temperatura','≈ 5.770 K']],
+   fact:'L\'any 1995 es va descobrir un planeta al voltant d\'aquesta estrella: el primer exoplaneta trobat al voltant d\'una estrella de tipus solar.'},
+  pl:[{n:'b',a:0.0527,P:4.230785,r:0.5,gas:true,col:[200,170,120],rows:[['Radi','≈ 1,3 radis de Júpiter (estimat)'],['Massa mínima','≈ 0,46 masses de Júpiter'],['Període orbital','4,23 dies'],['Distància a l\'estrella','0,053 UA'],['Mètode','velocitat radial (1995)']],fact:'Un «Júpiter calent»: un gegant gasós més a prop de la seva estrella que Mercuri del Sol. Va valer el premi Nobel de Física del 2019 als seus descobridors, Mayor i Queloz, i a Peebles.'}]}
+];
+function buildExo(S){
+  var G=S.group,K=40;
+  S.orbits=[];S.exo=[];
+  G.add(new THREE.AmbientLight(0x707080,0.35));
+  addItem(S,{name:'Vista general',overview:true,tag:'Tres sistemes planetaris reals',
+    rows:[['Escala','la mateixa per a tots els sistemes'],['Cercle discontinu','òrbita de Mercuri (0,39 UA)'],['Mides','estrelles i planetes exagerats']],
+    fact:'Les distàncies orbitals estan a la mateixa escala per a tots. El cercle discontinu és l\'òrbita de Mercuri al sistema solar: tots els planetes de Proxima Centauri, Kepler-186 i 51 Pegasi, excepte Kepler-186 f, hi caben dins. Les mides dels cossos no són a escala.',
+    dist:112,minDist:3,col:'#8fb0ff'});
+  var ph=0.4;
+  EXO.forEach(function(sy){
+    var star=new THREE.Mesh(new THREE.SphereGeometry(sy.star.r,40,28),new THREE.MeshBasicMaterial({color:sy.star.col}));
+    star.position.set(sy.ox,0,0);G.add(star);
+    var gl=glowSprite(sy.star.col,sy.star.r*7);gl.position.copy(star.position);G.add(gl);
+    var pl=new THREE.PointLight(sy.star.col,1.4,0);pl.position.copy(star.position);G.add(pl);
+    // òrbita de Mercuri com a referència
+    var mer=circle(0.387*K,0x8b94b8,0.5,128);mer.position.set(sy.ox,0,0);
+    var mpos=mer.geometry.attributes.position,pts=[];
+    for(var q=0;q<mpos.count;q+=2)pts.push(new THREE.Vector3(mpos.getX(q),0,mpos.getZ(q)));
+    var dash=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x8b94b8,transparent:true,opacity:0.5}));
+    dash.position.set(sy.ox,0,0);G.add(dash);S.orbits.push(dash);
+    addExtraLabel(S,'Mercuri (0,39 UA)',new THREE.Vector3(sy.ox+0.387*K*0.707,0,-0.387*K*0.707));
+    addItem(S,{name:sy.name,obj:star,r:sy.star.r,tag:sy.star.tag,rows:sy.star.rows,fact:sy.star.fact,
+      dist:Math.max(14,sy.pl[sy.pl.length-1].a*K*2.6),minDist:sy.star.r*2.4,col:'#'+('000000'+sy.star.col.toString(16)).slice(-6),pick:star});
+    sy.pl.forEach(function(p){
+      p.R0=p.a*K;p.phase=ph;ph+=1.9;
+      p.root=new THREE.Group();G.add(p.root);
+      var tx=p.gas?TEX.gas([[170,140,100],[225,200,160],[190,150,110]],4,0.4):TEX.rocky(p.col,[Math.min(255,p.col[0]+50),Math.min(255,p.col[1]+45),Math.min(255,p.col[2]+40)],3.2,true,256);
+      p.mesh=new THREE.Mesh(new THREE.SphereGeometry(p.r,36,26),new THREE.MeshStandardMaterial({map:tx,roughness:1}));
+      p.root.add(p.mesh);
+      var ol=circle(p.R0,0x7a6a8a,0.6,128);ol.position.set(sy.ox,0,0);G.add(ol);S.orbits.push(ol);
+      addItem(S,{name:sy.name+' '+p.n,obj:p.root,r:p.r,tag:p.gas?'Exoplaneta gegant gasós':'Exoplaneta',rows:p.rows,fact:p.fact,
+        dist:Math.max(2.6,p.r*7),minDist:p.r*1.8,col:'rgb('+p.col.join(',')+')',pick:p.mesh});
+      S.exo.push({p:p,ox:sy.ox});
+    });
+  });
+  S.toggle={label:'Òrbites',objs:S.orbits};
+  S.timed=true;S.speedV=3;
+  S.clockFn=function(){return 'Temps simulat: '+fnum(S.T,1)+' dies'};
+  S.update=function(dt,run){
+    if(run)S.T+=dt*daysPerSec;
+    S.exo.forEach(function(e){
+      var a=e.p.phase+TAU*S.T/e.p.P;
+      e.p.root.position.set(e.ox+e.p.R0*Math.cos(a),0,-e.p.R0*Math.sin(a));
+      e.p.mesh.rotation.y=a+Math.PI/2;
+    });
+  };
+  S.view={dist:112,phi:1.05,theta:0.6};S.maxDist=220;
+}
+
+/* =====================================================================
+   8) CONSTEL·LACIONS (estrelles de magnitud ≤ 5,5 i figures: catàleg de d3-celestial, dades Hipparcos)
+   ===================================================================== */
+var CST=[
+ ['Ori','Orió','Betelgeuse, vermella, i Rigel, blavosa, en marquen els extrems. Les tres estrelles del Cinturó d\'Orió es reconeixen fàcilment a l\'hivern.'],
+ ['Tau','Taure','Conté els cúmuls de les Plèiades i les Híades. Aldebaran, una gegant vermella, sembla formar part de les Híades però és molt més a prop.'],
+ ['Gem','Bessons','Càstor i Pol·lux en són les dues estrelles principals.'],
+ ['CMa','Can Major','Conté Sírius, l\'estrella més brillant del cel nocturn.'],
+ ['Leo','Lleó','Règulus en marca el cor. És una constel·lació de la primavera.'],
+ ['UMa','Ossa Major','El Carro, de set estrelles, forma part d\'aquesta constel·lació. Les dues estrelles de l\'extrem del «cos» apunten cap a Polaris.'],
+ ['UMi','Ossa Menor','Polaris, l\'estrella Polar, és a l\'extrem de la cua i queda gairebé sobre el pol nord celeste.'],
+ ['Cas','Cassiopea','Té forma de W. A la latitud de Catalunya és circumpolar: no es pon mai.'],
+ ['Cyg','Cigne','Deneb en marca la cua. Hi ha la font de raigs X Cygnus X-1, un dels primers forats negres identificats.'],
+ ['Lyr','Lira','Vega, una de les estrelles més brillants del cel, en marca el vèrtex.'],
+ ['Peg','Pegàs','El Gran Quadrat de Pegàs és un asterisme gran, visible a la tardor.'],
+ ['And','Andròmeda','Si el cel és molt fosc, s\'hi veu a ull nu la galàxia d\'Andròmeda, a uns 2,5 milions d\'anys llum.'],
+ ['Sco','Escorpió','Antares, una supergegant vermella, en marca el cor. A Catalunya queda baix, al sud, a l\'estiu.'],
+ ['Sgr','Sagitari','En aquesta direcció hi ha el centre de la Via Làctia, amb el forat negre Sagitari A*.'],
+ ['Cen','Centaure','Hi ha Alfa Centauri i Proxima Centauri, els sistemes estel·lars més propers al Sol.'],
+ ['Cru','Creu del Sud','La més petita de les 88 constel·lacions. No és visible des de Catalunya.']
+];
+function sky2v(raDeg,decDeg,R){
+  var a=raDeg*Math.PI/180,d=decDeg*Math.PI/180;
+  return new THREE.Vector3(R*Math.cos(d)*Math.cos(a),R*Math.sin(d),-R*Math.cos(d)*Math.sin(a));
+}
+var OBL=23.4393*Math.PI/180;
+// vector eclíptic (UA) → ascensió recta i declinació (graus)
+function eclToRaDec(x,y,z){
+  var xe=x,ye=y*Math.cos(OBL)-z*Math.sin(OBL),ze=y*Math.sin(OBL)+z*Math.cos(OBL);
+  var ra=Math.atan2(ye,xe)*180/Math.PI;if(ra<0)ra+=360;
+  return {ra:ra,dec:Math.atan2(ze,Math.sqrt(xe*xe+ye*ye))*180/Math.PI};
+}
+function sunRaDec(jd){var e=helio(EL.earth,jd);return eclToRaDec(-e.x,-e.y,-e.z)}
+function planetRaDec(key,jd){var e=helio(EL.earth,jd),p=helio(EL[key],jd);return eclToRaDec(p.x-e.x,p.y-e.y,p.z-e.z)}
+function buildSky(S){
+  var G=S.group,R=100,i,k;
+  S.jd=nowJD();
+  // estrelles en quatre grups de magnitud
+  var bins=[[0,20,5.2,1],[20,35,3.6,0.95],[35,45,2.6,0.85],[45,60,1.9,0.7]],arr=[[],[],[],[]];
+  for(i=0;i<SKY.s.length;i+=3){
+    var m=SKY.s[i+2],v=sky2v(SKY.s[i],SKY.s[i+1],R);
+    for(k=0;k<4;k++)if(m>=bins[k][0]&&m<bins[k][1]){arr[k].push(v.x,v.y,v.z);break}
+  }
+  var dt=dotTexture();
+  for(k=0;k<4;k++){
+    var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(arr[k]),3));
+    G.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xf4f6ff,size:bins[k][2],sizeAttenuation:false,map:dt,transparent:true,opacity:bins[k][3],depthWrite:false})));
+  }
+  // figures de les constel·lacions
+  var all=[],hl={};
+  function segs(id){
+    var pts=[];
+    (SKY.l[id]||[]).forEach(function(line){
+      for(var j=0;j<line.length-1;j++){pts.push(sky2v(line[j][0],line[j][1],R*0.999),sky2v(line[j+1][0],line[j+1][1],R*0.999))}
+    });
+    return pts;
+  }
+  Object.keys(SKY.l).forEach(function(id){segs(id).forEach(function(p){all.push(p)})});
+  var base=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(all),new THREE.LineBasicMaterial({color:0x4d70a8,transparent:true,opacity:0.55,depthWrite:false}));
+  G.add(base);
+  // equador celeste i eclíptica
+  function ring(fn,col,op){
+    var pts=[];for(var j=0;j<181;j++){pts.push(fn(j/180*TAU))}
+    var l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:col,transparent:true,opacity:op,depthWrite:false}));G.add(l);return l;
+  }
+  var eq=ring(function(t){return sky2v(t*180/Math.PI,0,R*0.998)},0x3a4a6a,0.7);
+  var ec=ring(function(t){var e=eclToRaDec(Math.cos(t),Math.sin(t),0);return sky2v(e.ra,e.dec,R*0.998)},0xb89a4a,0.7);
+  addExtraLabel(S,'Equador celeste',sky2v(100,0,R));
+  addExtraLabel(S,'Eclíptica (camí del Sol)',sky2v(eclToRaDec(Math.cos(2.1),Math.sin(2.1),0).ra,eclToRaDec(Math.cos(2.1),Math.sin(2.1),0).dec,R));
+  S.toggle={label:'Línies',objs:[base,eq,ec]};
+  // estrelles amb nom
+  SKY.n.forEach(function(s){addExtraLabel(S,s[2],sky2v(s[0],s[1],R))});
+  // noms de les altres constel·lacions
+  var chip={};CST.forEach(function(c){chip[c[0]]=1});
+  Object.keys(SKY.c).forEach(function(id){
+    if(chip[id]||!SKY.l[id])return;
+    addExtraLabel(S,SKY.c[id][2],sky2v(SKY.c[id][0],SKY.c[id][1],R),'lbl-dim');
+  });
+  // Sol i planetes visibles a ull nu, a la data triada
+  S.bodies=[
+    {n:'Sol',key:null,col:0xffd873,size:6},
+    {n:'Mercuri',key:'mercury',col:0xcfc6b8,size:2},{n:'Venus',key:'venus',col:0xfff0c8,size:3.4},
+    {n:'Mart',key:'mars',col:0xff8a5a,size:2.6},{n:'Júpiter',key:'jupiter',col:0xffe2b4,size:3.2},{n:'Saturn',key:'saturn',col:0xf0d890,size:2.6}
+  ];
+  S.bodies.forEach(function(b){
+    b.sp=glowSprite(b.col,b.size);b.sp.material.depthTest=false;G.add(b.sp);
+    b.pos=new THREE.Vector3();addExtraLabel(S,b.n,b.pos,'lbl-planet');
+  });
+  // elements seleccionables
+  addItem(S,{name:'Vista general',overview:true,tag:'El cel visible des de la Terra',
+    rows:[['Estrelles','≈ 2.850, fins a magnitud 5,5'],['Constel·lacions','88 de la IAU'],['Sol i planetes','posicions reals per a la data triada']],
+    fact:'Arrossega per mirar al voltant: ets al centre de l\'esfera celeste. Les línies uneixen les estrelles de cada constel·lació. El Sol i els planetes es mouen sobre l\'eclíptica; canvia la data per veure\'ls moure\'s.',
+    dist:1.6,minDist:0.5,col:'#8fb0ff'});
+  S.dirs={};
+  CST.forEach(function(c){
+    var cen=SKY.c[c[0]],v=sky2v(cen[0],cen[1],R),o=new THREE.Object3D();o.position.copy(v);
+    var n=0;(SKY.l[c[0]]||[]).forEach(function(l){n+=l.length});
+    var hp=segs(c[0]);
+    var hlm=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(hp),new THREE.LineBasicMaterial({color:0xffe08a,transparent:true,opacity:0.95,depthWrite:false}));
+    hlm.visible=false;G.add(hlm);hl[c[1]]=hlm;
+    var raH=cen[0]/15,rh=Math.floor(raH),rm=Math.round((raH-rh)*60);if(rm===60){rh++;rm=0}
+    addItem(S,{name:c[1],obj:o,r:0,tag:'Constel·lació',
+      rows:[['Nom llatí',cen[2]],['Abreviatura IAU',c[0]],['Centre aproximat','AR '+fmtRA(rh%24,rm)+', Dec '+(cen[1]<0?'−':'+')+Math.abs(Math.round(cen[1]))+'°']],
+      fact:c[2],dist:62,minDist:20,col:'#cfd8f5',dir:v.clone().normalize()});
+  });
+  S.onFocus=function(it){
+    Object.keys(hl).forEach(function(n){hl[n].visible=(n===it.name)});
+    if(it.dir){phi=Math.acos(-it.dir.y);theta=Math.atan2(-it.dir.x,-it.dir.z)}
+  };
+  S.clockFn=function(){return fmtDate(S.jd)};
+  S.update=function(dt,run){
+    var ds=document.getElementById('dsel');if(cur===S&&document.activeElement!==ds&&S.jd<=JD2050)ds.value=isoDate(S.jd);
+    S.bodies.forEach(function(b){
+      var c=b.key?planetRaDec(b.key,S.jd):sunRaDec(S.jd);
+      b.pos.copy(sky2v(c.ra,c.dec,R*0.997));b.sp.position.copy(b.pos);
+    });
+  };
+  S.view={dist:1.6,phi:1.2,theta:0.5};S.maxDist=90;
+}
+
 function build(){
   host=document.getElementById('app');labelsEl=document.getElementById('labels');
   renderer=new THREE.WebGLRenderer({antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   host.appendChild(renderer.domElement);
+  renderer.domElement.setAttribute('tabindex','0');renderer.domElement.setAttribute('role','img');
+  renderer.domElement.setAttribute('aria-label','Escena 3D del planetari. Amb el teclat: fletxes per canviar de cos, més i menys per apropar o allunyar.');
   scene=new THREE.Scene();scene.background=new THREE.Color(0x03040a);
-  camera=new THREE.PerspectiveCamera(50,1,0.05,3000);
+  camera=new THREE.PerspectiveCamera(50,1,0.05,9000);
   GLOW=glowTexture();
 
   var sp=new Float32Array(3*3500);
@@ -1189,12 +1467,12 @@ function build(){
     sp[i*3]=R*s*Math.cos(a);sp[i*3+1]=R*u;sp[i*3+2]=R*s*Math.sin(a);
   }
   var sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
-  scene.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:1.4,sizeAttenuation:false,transparent:true,opacity:0.85})));
+  bgStars=new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:1.4,sizeAttenuation:false,transparent:true,opacity:0.85}));scene.add(bgStars);
 
-  var sol=makeScene('solar','Sistema solar'),tr=makeScene('trappist','TRAPPIST-1'),
-      st=makeScene('stars','Estrelles properes'),mw=makeScene('mw','Via Làctia'),ga=makeScene('gal','Galàxies'),bh=makeScene('bh','Forats negres');
+  var sol=makeScene('solar','Sistema solar'),tr=makeScene('trappist','TRAPPIST-1'),ex=makeScene('exo','Altres sistemes'),
+      st=makeScene('stars','Estrelles properes'),mw=makeScene('mw','Via Làctia'),ga=makeScene('gal','Galàxies'),bh=makeScene('bh','Forats negres'),sk=makeScene('sky','Constel·lacions');
   sol.build=function(){buildSolar(sol)};tr.build=function(){buildTrappist(tr)};
-  st.build=function(){buildStars(st)};mw.build=function(){buildMilkyWay(mw)};ga.build=function(){buildGalaxies(ga)};bh.build=function(){buildBH(bh)};
+  st.build=function(){buildStars(st)};mw.build=function(){buildMilkyWay(mw)};ga.build=function(){buildGalaxies(ga)};bh.build=function(){buildBH(bh)};ex.build=function(){buildExo(ex)};sk.build=function(){buildSky(sk)};
   bh.view={dist:64,phi:1.3,theta:0.5};bh.maxDist=150;
   sol.view={dist:125,phi:1.0,theta:0.8};sol.maxDist=320;
 
@@ -1208,7 +1486,8 @@ function build(){
   var clock=new THREE.Clock();
   (function loop(){
     requestAnimationFrame(loop);
-    update(Math.min(clock.getDelta(),0.1));
+    var dtc=clock.getDelta();update(Math.min(dtc,0.1));
+    if(!fpsDone&&!LITE&&dtc<0.5){fpsN++;if(fpsN>30)fpsT+=dtc;if(fpsN>=150){fpsDone=true;if(fpsT/120>0.045)setLite(true,true)}}
     renderer.render(scene,camera);
     placeLabels();
   })();
@@ -1225,22 +1504,26 @@ function showScene(S){
   // controls adaptats a l'escala
   var tb=document.getElementById('timeBox'),pb=document.getElementById('pause'),ob=document.getElementById('orb');
   tb.style.display=S.timed?'block':'none';pb.style.display=S.timed?'inline-block':'none';
-  document.getElementById('clock').style.display=S.timed?'block':'none';
+  document.getElementById('clock').style.display=(S.timed||S.jd!==undefined)?'block':'none';
   ob.style.display=S.toggle?'inline-block':'none';
   stopTour();
   var solar=S.id==='solar';
-  document.getElementById('dateBox').style.display=solar?'block':'none';
+  document.getElementById('dateBox').style.display=(S.jd!==undefined)?'block':'none';
+  if(bgStars)bgStars.visible=(S.id!=='sky');
   document.getElementById('sbtns').style.display=solar?'flex':'none';
+  document.getElementById('tourbtn').style.display=TOURS[S.id]?'':'none';
+  document.getElementById('realbtn').style.display=solar?'':'none';
   document.getElementById('lbox').style.display=(solar&&S.light&&S.light.shown)?'block':'none';
   ['cmpbtn','qzbtn'].forEach(function(id){document.getElementById(id).style.display=solar?'':'none'});
   document.getElementById('prog').style.display=solar?'block':'none';
   closeCmp();closeQuiz();
   if(S.toggle){ob.textContent=S.toggle.label;ob.classList.add('on');S.toggle.on=true;S.toggle.objs.forEach(function(o){o.visible=true})}
+  applyLite(S);
   if(S.timed){
     var sp=document.getElementById('speed');sp.value=S.speedV;applySpeed();
   }
   // pestanyes i botons
-  [].forEach.call(document.querySelectorAll('#tabs button'),function(b){b.classList.toggle('on',b.dataset.id===S.id)});
+  [].forEach.call(document.querySelectorAll('#tabs button'),function(b){var on=b.dataset.id===S.id;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false')});
   var ch=document.getElementById('chips');ch.innerHTML='';
   S.items.forEach(function(it){
     var b=document.createElement('button');b.dataset.i=it.idx;
@@ -1265,13 +1548,15 @@ function focus(i,instant,fromTour){
   if(it.fx)markSeen(it.name);
   if(it.fx&&!fromTour)openFitxa(it);else closeFitxa();
   updateHash();
-  [].forEach.call(document.querySelectorAll('#chips button'),function(b){b.classList.toggle('on',+b.dataset.i===i)});
+  [].forEach.call(document.querySelectorAll('#chips button'),function(b){var on=+b.dataset.i===i;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false')});
+  var rr=(it.rowsFn?it.rowsFn():(it.rows||[])).map(function(r){return r[0]+': '+r[1]}).join('. ');
+  document.getElementById('sr').textContent=it.name+'. '+(it.tag||'')+'. '+rr+'. '+(it.fact||'');
 }
 function showInfo(it){
   var n=document.getElementById('iname'),tg=document.getElementById('itag'),d=document.getElementById('idata'),f=document.getElementById('ifact');
   n.textContent=it.name;tg.textContent=it.tag||'';f.textContent=it.fact||'';
   d.innerHTML='';
-  (it.rows||[]).forEach(function(r){var a=document.createElement('dt'),b=document.createElement('dd');a.textContent=r[0];b.textContent=r[1];d.appendChild(a);d.appendChild(b)});
+  (it.rowsFn?it.rowsFn():(it.rows||[])).forEach(function(r){var a=document.createElement('dt'),b=document.createElement('dd');a.textContent=r[0];b.textContent=r[1];d.appendChild(a);d.appendChild(b)});
 }
 
 function update(dt){
@@ -1285,6 +1570,7 @@ function update(dt){
   }
   var run=!paused&&cur.timed;
   cur.update&&cur.update(dt,run);
+  var ci=cur.items[sel];if(ci&&ci.rowsFn){rowT+=dt;if(rowT>0.5){rowT=0;showInfo(ci)}}
   if(run&&cur.clockFn)updateClock();
   var it=cur.items[sel],goal=(it&&it.obj)?it.obj.position:cur.center;
   if(trans.t<1){
@@ -1298,6 +1584,7 @@ function update(dt){
     camTarget.y+dist*Math.cos(phi),
     camTarget.z+dist*Math.sin(phi)*Math.cos(theta));
   camera.lookAt(camTarget);
+  if(bgStars)bgStars.position.copy(camera.position);
 }
 
 var _v=new THREE.Vector3();
@@ -1329,20 +1616,21 @@ function applySpeed(){
   if(cur)cur.speedV=+sp.value;
 }
 function updateClock(){document.getElementById('clock').textContent=cur.clockFn()}
-function setPaused(v){paused=v;var b=document.getElementById('pause');b.textContent=v?'Reprèn':'Pausa';b.classList.toggle('on',v)}
+function setPaused(v){paused=v;var b=document.getElementById('pause');b.textContent=v?'Reprèn':'Pausa';b.classList.toggle('on',v);b.setAttribute('aria-pressed',v?'true':'false')}
 function setupUI(){
   var tabs=document.getElementById('tabs');
   scenes.forEach(function(S){
     var b=document.createElement('button');b.dataset.id=S.id;b.textContent=S.tab;
-    b.onclick=function(){showScene(S)};tabs.appendChild(b);
+    b.setAttribute('role','tab');b.onclick=function(){showScene(S)};tabs.appendChild(b);
   });
   document.getElementById('speed').oninput=applySpeed;
+  buildEvents();
   document.getElementById('pause').onclick=function(){setPaused(!paused)};
   var ob=document.getElementById('orb'),lb=document.getElementById('lab');
   ob.onclick=function(){
-    var t=cur.toggle;if(!t)return;t.on=!t.on;ob.classList.toggle('on',t.on);t.objs.forEach(function(o){o.visible=t.on});
+    var t=cur.toggle;if(!t)return;t.on=!t.on;ob.classList.toggle('on',t.on);ob.setAttribute('aria-pressed',t.on?'true':'false');t.objs.forEach(function(o){o.visible=t.on});
   };
-  lb.onclick=function(){showLabels=!showLabels;lb.classList.toggle('on',showLabels)};
+  lb.onclick=function(){showLabels=!showLabels;lb.classList.toggle('on',showLabels);lb.setAttribute('aria-pressed',showLabels?'true':'false')};
   var ds=document.getElementById('dsel');
   ds.onchange=function(){
     if(cur.jd===undefined||!ds.value)return;
@@ -1360,6 +1648,28 @@ function setupUI(){
   document.getElementById('tfx').onclick=function(){tAuto=false;syncAuto();var it=cur.items[sel];if(it&&it.fx)openFitxa(it)};
   document.getElementById('tstop').onclick=stopTour;
   document.getElementById('cmpbtn').onclick=openCmp;
+  document.getElementById('realbtn').onclick=function(){var S0=scenes[0];if(S0.setReal){stopTour();S0.setReal(!REAL)}};
+  document.getElementById('litebtn').onclick=function(){setLite(!LITE,false)};
+  var ctl=document.getElementById('ctl'),mo=document.getElementById('more');
+  mo.onclick=function(){var o=ctl.classList.toggle('open');mo.setAttribute('aria-expanded',o?'true':'false');mo.textContent=o?'Menys ▴':'Més ▾'};
+  ['lightbtn','tourbtn','cmpbtn','qzbtn'].forEach(function(id){document.getElementById(id).addEventListener('click',function(){ctl.classList.remove('open');mo.setAttribute('aria-expanded','false');mo.textContent='Més ▾'})});
+  ['pause','orb','lab'].forEach(function(id){document.getElementById(id).setAttribute('aria-pressed','false')});
+  document.getElementById('tnote').oninput=function(){NOTE=this.value.slice(0,300);updateHash()};
+  document.getElementById('tpres').onchange=function(){LINKPRES=this.checked;updateHash()};
+  document.getElementById('notex').onclick=function(){document.getElementById('note').style.display='none'};
+  document.getElementById('unpres').onclick=function(){PRES=false;document.body.classList.remove('present');updateHash()};
+  addEventListener('keydown',function(e){
+    var t=e.target&&e.target.tagName;if(/INPUT|SELECT|TEXTAREA/.test(t)||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(document.getElementById('qzP').style.display==='block'||document.getElementById('cmpP').style.display==='block')return;
+    var n=cur.items.length;
+    if(e.key==='ArrowRight'||e.key==='ArrowDown'){focus(Math.min(n-1,sel+1));e.preventDefault()}
+    else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){focus(Math.max(0,sel-1));e.preventDefault()}
+    else if(e.key==='Home'){focus(0);e.preventDefault()}
+    else if(e.key==='End'){focus(n-1);e.preventDefault()}
+    else if(e.key==='+'||e.key==='='){zoom(0.8)}
+    else if(e.key==='-'){zoom(1.25)}
+  });
+
   document.getElementById('qzbtn').onclick=startQuiz;
   document.getElementById('lnk').onclick=function(){
     var box=document.getElementById('lkbox'),inp=document.getElementById('lkin'),b=document.getElementById('lnk');
@@ -1368,6 +1678,65 @@ function setupUI(){
   };
 }
 
+
+/* ---------- Esdeveniments: eclipsis (NASA GSFC) i oposicions (calculades amb l'efemèride) ---------- */
+function ymdJD(y,m,d){return Date.UTC(y,m-1,d,12)/86400000+2440587.5}
+var ECL=[
+ [2026,2,17,'Eclipsi anular de Sol'],[2026,3,3,'Eclipsi total de Lluna'],[2026,8,12,'Eclipsi total de Sol (visible a Espanya)'],
+ [2026,8,28,'Eclipsi parcial de Lluna'],[2027,2,6,'Eclipsi anular de Sol'],[2027,8,2,'Eclipsi total de Sol (visible al sud d\'Espanya)']
+];
+function oppositions(key,from,to){
+  var out=[],prev=null;
+  function ang(jd){var e=helio(EL.earth,jd),p=helio(EL[key],jd),a=Math.atan2(e.y,e.x)-Math.atan2(p.y,p.x);return Math.atan2(Math.sin(a),Math.cos(a))}
+  for(var jd=from;jd<=to;jd+=1){
+    var d=ang(jd);
+    if(prev!==null&&prev<0&&d>=0&&Math.abs(d)<1)out.push(jd-1+(-prev)/(d-prev));
+    prev=d;
+  }
+  return out;
+}
+function eventList(){
+  var L=[];
+  ECL.forEach(function(e){L.push({jd:ymdJD(e[0],e[1],e[2]),t:e[3],ecl:true})});
+  var a=ymdJD(2026,1,1),b=ymdJD(2030,12,31);
+  [['mars','Mart'],['jupiter','Júpiter'],['saturn','Saturn']].forEach(function(k){
+    oppositions(k[0],a,b).forEach(function(jd){L.push({jd:jd,t:'Oposició de '+k[1]+' (calculada)',ecl:false})});
+  });
+  L.sort(function(x,y){return x.jd-y.jd});
+  return L;
+}
+function buildEvents(){
+  var sel_=document.getElementById('evsel'),L=eventList();
+  L.forEach(function(e,i){var o=document.createElement('option');o.value=i;o.textContent=fmtDate(e.jd)+' · '+e.t;sel_.appendChild(o)});
+  sel_.onchange=function(){
+    if(sel_.value==='')return;
+    var e=L[+sel_.value];sel_.value='';
+    if(!e||cur.jd===undefined)return;
+    var iso=isoDate(e.jd),q=iso.split('-');cur.jd=ymdJD(+q[0],+q[1],+q[2]);
+    var ds=document.getElementById('dsel');ds.value=iso;
+    updateClock();
+    if(cur.id==='solar'&&e.ecl)for(var j=0;j<cur.items.length;j++)if(cur.items[j].name==='Terra'){focus(j);break}
+    updateHash();
+  };
+}
+
+/* ---------- Mode lleuger: píxel 1:1, menys punts i sense núvols ---------- */
+var LITE=false,fpsN=0,fpsT=0,fpsDone=false;
+function applyLite(S){
+  S.group.traverse(function(o){
+    if(o.isPoints&&o.geometry&&o.geometry.attributes&&o.geometry.attributes.position){
+      var n=o.geometry.attributes.position.count;if(n>20000)o.geometry.setDrawRange(0,LITE?Math.floor(n*0.4):n);
+    }
+  });
+}
+function toast(t){var e=document.getElementById('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(function(){e.style.display='none'},5000)}
+function setLite(on,auto){
+  LITE=on;renderer.setPixelRatio(on?1:Math.min(devicePixelRatio,2));resize();
+  scenes.forEach(function(S){if(S.built)applyLite(S)});
+  P.forEach(function(p){if(p.cl)p.cl.visible=!on});
+  var b=document.getElementById('litebtn');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');
+  if(auto)toast('Mode lleuger activat automàticament perquè la imatge anava lenta. Pots desactivar-lo al menú.');
+}
 
 /* ---------- Progrés d'exploració (localStorage amb tolerància a errors) ---------- */
 var seen={};
@@ -1389,12 +1758,17 @@ function updateProg(){
 
 /* ---------- Enllaços directes (#escena/cos?d=data) ---------- */
 function slug(s){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
+var NOTE='',PRES=false,LINKPRES=false;
 function hashNow(){
   if(!cur)return '';
   var h=cur.id,it=cur.items[sel];
   if(it&&sel>0)h+='/'+slug(it.name);
-  if(cur.jd!==undefined&&Math.abs(cur.jd-nowJD())>0.75&&cur.jd<=JD2050)h+='?d='+isoDate(cur.jd);
-  return h;
+  var q=[];
+  if(cur.jd!==undefined&&Math.abs(cur.jd-nowJD())>0.75&&cur.jd<=JD2050)q.push('d='+isoDate(cur.jd));
+  if(REAL&&cur.id==='solar')q.push('r=1');
+  if(NOTE)q.push('n='+encodeURIComponent(NOTE));
+  if(LINKPRES||PRES)q.push('p=1');
+  return h+(q.length?'?'+q.join('&'):'');
 }
 function updateHash(){
   try{history.replaceState(null,'','#'+hashNow())}catch(e){}
@@ -1410,8 +1784,13 @@ function applyHash(){
   if(path[1]){
     for(var i=0;i<S.items.length;i++)if(slug(S.items[i].name)===path[1]){focus(i,true);break}
   }
-  var m=/(?:^|&)d=(\d{4})-(\d{2})-(\d{2})/.exec(q[1]||'');
+  var qs=q[1]||'',m=/(?:^|&)d=(\d{4})-(\d{2})-(\d{2})/.exec(qs);
   if(m&&S.jd!==undefined){S.jd=Date.UTC(+m[1],+m[2]-1,+m[3],12)/86400000+2440587.5;updateClock()}
+  if(/(?:^|&)r=1/.test(qs)&&S.setReal&&!REAL)S.setReal(true);
+  var nm=/(?:^|&)n=([^&]*)/.exec(qs);
+  if(nm){try{NOTE=decodeURIComponent(nm[1]).slice(0,300)}catch(e){NOTE=''}
+    document.getElementById('notet').textContent=NOTE;document.getElementById('note').style.display=NOTE?'block':'none';document.getElementById('tnote').value=NOTE}
+  if(/(?:^|&)p=1/.test(qs)){PRES=true;LINKPRES=true;document.body.classList.add('present');document.getElementById('tpres').checked=true}
   return true;
 }
 
@@ -1476,37 +1855,80 @@ var QZ=[
  {q:'Quin planeta nan és al cinturó d\'asteroides?',o:['Ceres','Plutó','Eris','Makemake'],x:'Ceres és l\'únic planeta nan del sistema solar interior.'},
  {q:'Per què Mart és vermell?',o:['Pel pols d\'òxid de ferro','Pels oceans de metà','Perquè és molt a prop del Sol','Per la vegetació'],x:'L\'òxid de ferro de la pols i les roques li dóna el color.'},
  {q:'Quants planetes té el sistema solar?',o:['8','9','7','10'],x:'Des del 2006 Plutó és un planeta nan.'},
- {q:'El descobriment de quin planeta nan va portar a redefinir què és un planeta el 2006?',o:['Eris','Ceres','Haumea','Makemake'],x:'Eris, descobert el 2005, té més massa que Plutó.'}
+ {q:'El descobriment de quin planeta nan va portar a redefinir què és un planeta el 2006?',o:['Eris','Ceres','Haumea','Makemake'],x:'Eris, descobert el 2005, té més massa que Plutó.'},
+ {q:'Quina és l\'estrella més brillant del cel nocturn?',o:['Sírius','Polaris','Betelgeuse','Vega'],x:'Sírius, a 8,6 anys llum, és l\'estrella més brillant que veiem de nit.',d:1},
+ {q:'Quina estrella queda gairebé sobre el pol nord celeste?',o:['Polaris','Sírius','Vega','Antares'],x:'Polaris, a la cua de l\'Ossa Menor, gairebé no es mou durant la nit.',d:1},
+ {q:'Per què hi ha un eclipsi de Sol?',o:['La Lluna s\'interposa entre el Sol i la Terra','La Terra s\'interposa entre el Sol i la Lluna','Un planeta tapa el Sol','El Sol s\'apaga uns minuts'],x:'L\'ombra de la Lluna toca la Terra: és un eclipsi de Sol.',d:1},
+ {q:'Quina sonda és la més llunyana de la Terra?',o:['Voyager 1','Voyager 2','New Horizons','Pioneer 10'],x:'Voyager 1 és a més de 160 UA del Sol, i un senyal de ràdio triga gairebé un dia a arribar-hi.',d:1},
+ {q:'Quin és el sistema estel·lar més proper al Sol?',o:['Alfa Centauri','Sírius','L\'estrella de Barnard','Tau Ceti'],x:'Alfa Centauri, amb Proxima Centauri, és a uns 4,25 anys llum.',d:1},
+ {q:'Quin forat negre és al centre de la Via Làctia?',o:['Sagitari A*','M87*','Cygnus X-1','Gaia BH1'],x:'Sagitari A* té uns 4,3 milions de masses solars.',d:2},
+ {q:'De quin forat negre es va obtenir la primera imatge, el 2019?',o:['M87*','Sagitari A*','Cygnus X-1','Gaia BH1'],x:'L\'Event Horizon Telescope va fotografiar l\'ombra del forat negre de M87.',d:2},
+ {q:'Quina lluna de Júpiter té centenars de volcans actius?',o:['Io','Europa','Ganimedes','Cal·listo'],x:'Io és el cos amb més activitat volcànica del sistema solar.',d:2},
+ {q:'Quina lluna de Saturn té una atmosfera densa?',o:['Tità','Encèlad','Mimas','Reia'],x:'Tità té una atmosfera més espessa que la de la Terra, de nitrogen sobretot.',d:2},
+ {q:'Quin tipus d\'eclipsi hi haurà el 12 d\'agost del 2026?',o:['Total de Sol','Anular de Sol','Total de Lluna','Parcial de Lluna'],x:'Serà un eclipsi total de Sol, visible des de Groenlàndia, Islàndia i Espanya.',d:2},
+ {q:'Quina sonda ha visitat Urà i Neptú?',o:['Voyager 2','Voyager 1','New Horizons','Cassini'],x:'Voyager 2 va sobrevolar Urà el 1986 i Neptú el 1989.',d:2},
+ {q:'Quin va ser el primer exoplaneta descobert al voltant d\'una estrella de tipus solar?',o:['51 Pegasi b','Proxima Centauri b','Kepler-186 f','TRAPPIST-1 e'],x:'Es va descobrir el 1995 i va valer el Nobel de Física del 2019.',d:2},
+ {q:'Què és un «Júpiter calent»?',o:['Un gegant gasós molt a prop de la seva estrella','Un gegant gasós molt lluny de la seva estrella','Un planeta rocós molt gran','Una estrella amb poca massa'],x:'Com 51 Pegasi b, que orbita en poc més de quatre dies.',d:2},
+ {q:'Com es diu l\'asterisme de set estrelles dins l\'Ossa Major?',o:['El Carro','El Cinturó','La Creu del Nord','El Gran Quadrat'],x:'El Carro és molt fàcil de trobar al cel de l\'hemisferi nord.',d:2},
+ {q:'Quin cúmul d\'estrelles és a la constel·lació del Taure?',o:['Les Plèiades','Omega Centauri','El cúmul M13','M44'],x:'Les Plèiades són un cúmul obert molt visible a l\'hivern.',d:2},
+ {q:'Què és l\'eclíptica?',o:['El camí aparent del Sol pel cel durant l\'any','L\'equador celeste','El cercle que passa pels dos pols celestes','El límit de la Via Làctia'],x:'És el pla de l\'òrbita de la Terra vist des d\'aquí, i els planetes hi són a prop.',d:2},
+ {q:'Quants planetes té el sistema TRAPPIST-1?',o:['Set','Cinc','Tres','Nou'],x:'Set planetes de mida terrestre, a uns 40 anys llum.',d:2},
+ {q:'Quin radi tindria un forat negre amb la massa del Sol?',o:['Uns 3 km','Uns 300 km','Uns 30 km','Uns 3.000 km'],x:'El radi de Schwarzschild del Sol és d\'uns 2,95 km.',d:3},
+ {q:'Què passa en una oposició d\'un planeta exterior com Júpiter?',o:['La Terra queda entre el Sol i el planeta','El planeta queda darrere del Sol','El planeta passa per davant del Sol','Es produeix un eclipsi'],x:'Aleshores el planeta és al punt més proper i es veu tota la nit.',d:3},
+ {q:'Quina és la constel·lació més petita de les 88?',o:['La Creu del Sud','Orió','Escorpió','Lira'],x:'La Creu del Sud és petita però molt coneguda a l\'hemisferi sud.',d:3},
+ {q:'Quant triga un senyal de ràdio a arribar a Voyager 1?',o:['Gairebé un dia','Uns 8 minuts','Unes 4 hores','Més d\'una setmana'],x:'És a prop de 170 UA: uns 23,5 hores de llum.',d:3},
+ {q:'Quin planeta nan arriba a ser més a prop del Sol que Neptú?',o:['Plutó','Ceres','Eris','Makemake'],x:'La seva òrbita és molt el·líptica: al periheli és a uns 29,7 UA, i Neptú és a uns 30 UA.',d:3},
+ {q:'Quina de les quatre llunes galileanes no forma part de la ressonància orbital 1:2:4?',o:['Cal·listo','Io','Europa','Ganimedes'],x:'Io, Europa i Ganimedes tenen períodes en proporció 1:2:4. Cal·listo queda fora.',d:3},
+ {q:'Cada quants dies orbita Proxima Centauri b la seva estrella?',o:['Uns 11 dies','Uns 365 dies','Uns 88 dies','Uns 4 dies'],x:'Té un període de 11,2 dies, perquè és molt a prop d\'una estrella freda.',d:3}
 ];
+QZ.forEach(function(q){if(q.d===undefined)q.d=1});
+['Si peses 50 kg','Quin planeta triga més a girar','Cada quants anys torna','El descobriment de quin planeta nan','Quant dura un any a Mercuri'].forEach(function(pr){QZ.forEach(function(q){if(q.q.indexOf(pr)===0)q.d=2})})
 var qz=null;
 function shuf(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
+var QLV=[['Barrejat',0],['Fàcil',1],['Mitjà',2],['Difícil',3]];
 function startQuiz(){
   closeCmp();if(touring)stopTour();
-  var qs=shuf(QZ.slice()).slice(0,6).map(function(q){return {q:q.q,x:q.x,right:q.o[0],o:shuf(q.o.slice())}});
-  qz={qs:qs,i:0,score:0,done:false};
+  qz={pick:true};
   document.getElementById('qzP').style.display='block';renderQuiz();
+}
+function beginQuiz(lv){
+  var pool=QZ.filter(function(q){return !lv||q.d===lv});
+  var qs=shuf(pool.slice()).slice(0,6).map(function(q){return {q:q.q,x:q.x,right:q.o[0],o:shuf(q.o.slice())}});
+  qz={qs:qs,i:0,score:0,lv:lv,missed:[]};renderQuiz();
 }
 function closeQuiz(){document.getElementById('qzP').style.display='none'}
 function renderQuiz(){
   var P_=document.getElementById('qzP'),h='<button class="close mclose" id="qzx" aria-label="Tanca el quiz">✕</button>';
-  if(qz.i>=qz.qs.length){
-    var best=0;try{best=+localStorage.getItem('planetari.best')||0;if(qz.score>best){best=qz.score;localStorage.setItem('planetari.best',best)}}catch(e){best=Math.max(best,qz.score)}
-    h+='<h2>Resultat</h2><p style="font-size:16px;margin:10px 0">Has encertat <b>'+qz.score+' de '+qz.qs.length+'</b>.</p><p class="mut">Millor resultat: '+best+' de '+qz.qs.length+'.</p>';
+  if(qz.pick){
+    h+='<h2>Quiz</h2><p class="mut" style="margin:8px 0">Tria el nivell. Hi ha '+QZ.length+' preguntes sobre planetes, llunes, sondes, estrelles, constel·lacions i forats negres.</p><div id="qzl"></div>';
+    P_.innerHTML=h;var bx=document.getElementById('qzl');
+    QLV.forEach(function(l){var b=document.createElement('button');b.className='qopt';b.textContent=l[0];b.onclick=function(){beginQuiz(l[1])};bx.appendChild(b)});
+  }else if(qz.i>=qz.qs.length){
+    var key='planetari.best'+(qz.lv?'.'+qz.lv:''),best=0;
+    try{best=+localStorage.getItem(key)||0;if(qz.score>best){best=qz.score;localStorage.setItem(key,best)}}catch(e){best=Math.max(best,qz.score)}
+    h+='<h2>Resultat</h2><p style="font-size:16px;margin:10px 0">Has encertat <b>'+qz.score+' de '+qz.qs.length+'</b>.</p><p class="mut">Millor resultat en aquest nivell: '+best+' de '+qz.qs.length+'.</p>';
+    if(qz.missed.length)h+='<h3 style="font-size:14px;margin:12px 0 4px">Repassa el que has fallat</h3><div id="qzm"></div>';
     h+='<div class="row" style="margin-top:12px"><button id="qzagain">Torna-ho a provar</button><button id="qzend">Tanca</button></div>';
     P_.innerHTML=h;
+    if(qz.missed.length){var mb=document.getElementById('qzm');qz.missed.forEach(function(m){
+      var pp=document.createElement('p');pp.style.cssText='margin:6px 0;font-size:13px';
+      var b1=document.createElement('b');b1.textContent=m.q;pp.appendChild(b1);
+      pp.appendChild(document.createElement('br'));
+      pp.appendChild(document.createTextNode('Resposta: '+m.right+'. '+m.x));mb.appendChild(pp)})}
     document.getElementById('qzagain').onclick=startQuiz;document.getElementById('qzend').onclick=closeQuiz;
   }else{
     var q=qz.qs[qz.i];
-    h+='<div class="mut">Pregunta '+(qz.i+1)+' de '+qz.qs.length+'</div><h2 style="font-size:17px;margin:4px 0 8px;padding-right:34px">'+q.q+'</h2><div id="qzo"></div><div id="qzf"></div>';
-    P_.innerHTML=h;
+    h+='<div class="mut">Pregunta '+(qz.i+1)+' de '+qz.qs.length+'</div><h2 id="qzq" style="font-size:17px;margin:4px 0 8px;padding-right:34px"></h2><div id="qzo"></div><div id="qzf"></div>';
+    P_.innerHTML=h;document.getElementById('qzq').textContent=q.q;
     var box=document.getElementById('qzo');
     q.o.forEach(function(t){
       var b=document.createElement('button');b.className='qopt';b.textContent=t;
       b.onclick=function(){
         if(q.ans!==undefined)return;q.ans=t;
         [].forEach.call(box.children,function(c){c.disabled=true;if(c.textContent===q.right)c.classList.add('ok');else if(c.textContent===t)c.classList.add('no')});
-        var ok=(t===q.right);if(ok)qz.score++;
-        document.getElementById('qzf').innerHTML='<p style="margin:8px 0 10px"><b>'+(ok?'Correcte.':'No exactament.')+'</b> '+q.x+'</p><button id="qznext">'+(qz.i>=qz.qs.length-1?'Veure el resultat':'Següent ›')+'</button>';
+        var ok=(t===q.right);if(ok)qz.score++;else qz.missed.push(q);
+        var f=document.getElementById('qzf');f.innerHTML='<p style="margin:8px 0 10px"><b>'+(ok?'Correcte.':'No exactament.')+'</b> <span id="qzxt"></span></p><button id="qznext">'+(qz.i>=qz.qs.length-1?'Veure el resultat':'Següent ›')+'</button>';
+        document.getElementById('qzxt').textContent=q.x;
         document.getElementById('qznext').onclick=function(){qz.i++;renderQuiz()};
       };
       box.appendChild(b);
@@ -1516,8 +1938,9 @@ function renderQuiz(){
 }
 
 /* ---------- Visita guiada ---------- */
-var TOUR=[
- {n:'Vista general',x:'Farem una volta del Sol fins a Neptú. Les mides i les distàncies estan comprimides (si no, els planetes serien punts invisibles), però cada planeta és a la posició angular real de la data indicada.'},
+var TOUR=[],TOURS={};
+TOURS.solar=[
+ {n:'Vista general',t:'Benvinguts al sistema solar',x:'Farem una volta del Sol fins a Neptú. Les mides i les distàncies estan comprimides (si no, els planetes serien punts invisibles), però cada planeta és a la posició angular real de la data indicada.'},
  {n:'Sol',x:'El Sol concentra el 99,86 % de la massa del sistema solar. La seva llum triga uns 8 minuts a arribar a la Terra.'},
  {n:'Mercuri',x:'El planeta més petit i el més proper al Sol: hi fa un any en 88 dies. Un dia solar, en canvi, hi dura 176 dies terrestres.'},
  {n:'Venus',x:'Amb uns 464 °C és el planeta més calent, més que Mercuri, per l\'efecte hivernacle d\'una atmosfera de diòxid de carboni. Gira al revés que la majoria.'},
@@ -1528,6 +1951,33 @@ var TOUR=[
  {n:'Urà',x:'Orbita pràcticament «de costat»: el seu eix està inclinat gairebé 98°. Una volta al Sol li costa 84 anys.'},
  {n:'Neptú',x:'El planeta més llunyà. Té els vents més ràpids del sistema solar, de més de 2.000 km/h, i un any hi dura 165 anys terrestres. La llum del Sol hi triga unes 4 hores i 10 minuts. Fi del viatge!'}
 ];
+
+(function(){
+  TOURS.gal=[
+   {n:'Vista general',t:'Més enllà de la Via Làctia',x:'Aquí hi ha algunes de les galàxies més conegudes. Les distàncies es mesuren en milions d\'anys llum.'},
+   {n:'Via Làctia',x:'La nostra galàxia conté entre 100.000 i 400.000 milions d\'estrelles. El Sol és en un dels seus braços espirals.'},
+   {n:'Gran Núvol de Magalhães',x:'Una galàxia satèl·lit de la Via Làctia, a uns 160.000 anys llum. Es veu a ull nu des de l\'hemisferi sud.'},
+   {n:'Andròmeda (M31)',x:'La galàxia espiral gran més propera, a uns 2,5 milions d\'anys llum. S\'acosta a la Via Làctia, i es calcula que hi col·lidiran d\'aquí a uns 4.000 o 5.000 milions d\'anys.'},
+   {n:'M87',x:'Una galàxia el·líptica gegant. Al centre té un forat negre de 6.500 milions de masses solars, el primer del qual es va obtenir una imatge, el 2019.'}
+  ];
+  TOURS.bh=[
+   {n:'Sagitari A*',t:'Una visita als forats negres',x:'Al centre de la Via Làctia, a uns 26.700 anys llum, hi ha un forat negre de 4,3 milions de masses solars. El telescopi Event Horizon en va publicar la imatge el 2022.'},
+   {n:'M87*',x:'El forat negre de la galàxia M87, amb uns 6.500 milions de masses solars. El 2019 es va convertir en el primer del qual es va obtenir una imatge. De la seva vora surt un raig de matèria.'},
+   {n:'Cygnus X-1',x:'Un forat negre d\'unes 21 masses solars que xucla matèria d\'una estrella companya. Es va identificar com a candidat a forat negre als anys setanta.'},
+   {n:'Gaia BH1',x:'Té unes 9,6 masses solars i és a uns 1.560 anys llum: és un dels forats negres coneguts més propers a la Terra. Es va detectar pel moviment d\'una estrella que l\'orbita.'},
+   {n:'Un Sol negre',x:'Si el Sol es comprimís fins a ser un forat negre, el seu horitzó faria uns 2,95 km de radi. L\'atracció gravitatòria a distància seria la mateixa: les òrbites dels planetes no canviarien.'}
+  ];
+  TOURS.exo=[
+   {n:'Vista general',t:'Altres sistemes planetaris',x:'Tres sistemes reals a la mateixa escala. El cercle discontinu és l\'òrbita de Mercuri: gairebé tots els planetes que veuràs hi caben a dins.'},
+   {n:'Proxima Centauri b',x:'El planeta més proper al sistema solar que coneixem, a 4,25 anys llum. Fa una volta a la seva estrella cada 11,2 dies.'},
+   {n:'Kepler-186 f',x:'Va ser el primer planeta de mida terrestre trobat a la zona habitable d\'una altra estrella, l\'any 2014. Un any hi dura uns 130 dies.'},
+   {n:'51 Pegasi b',x:'El primer exoplaneta descobert al voltant d\'una estrella de tipus solar, el 1995. Un gegant gasós més a prop de la seva estrella que Mercuri del Sol: un «Júpiter calent».'}
+  ];
+  TOURS.sky=[{n:'Vista general',t:'Una volta pel cel',x:'Ets al centre de l\'esfera celeste. Arrossega per mirar al voltant; farem parada en algunes constel·lacions.'}];
+  ['Ossa Major','Ossa Menor','Cassiopea','Orió','Escorpió','Sagitari'].forEach(function(n){
+    CST.forEach(function(c){if(c[1]===n)TOURS.sky.push({n:n,x:c[2]})});
+  });
+})();
 function syncAuto(){var b=document.getElementById('tauto');b.classList.toggle('on',tAuto);b.textContent=tAuto?'Auto':'Auto: no'}
 function tourGo(k){
   tIdx=Math.max(0,Math.min(TOUR.length-1,k));tTimer=0;
@@ -1537,7 +1987,7 @@ function tourGo(k){
   focus(idx,false,true);
   var it=cur.items[idx];
   document.getElementById('tstep').textContent='Parada '+(tIdx+1)+' de '+TOUR.length;
-  document.getElementById('ttitle').textContent=idx===0?'Benvinguts al sistema solar':it.name;
+  document.getElementById('ttitle').textContent=s.t||it.name;
   document.getElementById('ttext').textContent=s.x;
   document.getElementById('tprev').disabled=(tIdx===0);
   document.getElementById('tnext').textContent=tIdx>=TOUR.length-1?'Torna a començar ↺':'Següent ›';
@@ -1545,8 +1995,8 @@ function tourGo(k){
   document.getElementById('tbar').style.width='0%';
 }
 function startTour(){
-  if(!cur||cur.id!=='solar')return;
-  touring=true;tAuto=!reduce;syncAuto();
+  if(!cur||!TOURS[cur.id])return;
+  TOUR=TOURS[cur.id];touring=true;tAuto=!reduce;syncAuto();
   document.body.classList.add('touring');
   document.getElementById('tour').style.display='block';
   var b=document.getElementById('tourbtn');b.textContent='Surt de la visita';b.classList.add('on');
